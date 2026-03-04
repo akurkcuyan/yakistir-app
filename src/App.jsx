@@ -1,0 +1,90 @@
+import React, { useState, useEffect } from 'react';
+import { Camera, LayoutList, UserPlus, Heart, BarChart2, User } from 'lucide-react';
+import LoginScreen from './components/LoginScreen';
+import CaptureScreen from './components/CaptureScreen';
+import VotingFeedScreen from './components/VotingFeedScreen';
+import FriendsScreen from './components/FriendsScreen';
+import WishlistScreen from './components/WishlistScreen';
+import ProfileScreen from './components/ProfileScreen';
+import { translations } from './translations';
+import { auth } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import './index.css';
+
+function App() {
+    const [isAuthenticated, setIsAuthenticated] = useState(false);
+    const [currentScreen, setCurrentScreen] = useState('capture');
+    const [language, setLanguage] = useState('tr');
+    const [highlightFriendsEmail, setHighlightFriendsEmail] = useState(false);
+
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            if (user) {
+                setIsAuthenticated(true);
+            } else {
+                setIsAuthenticated(false);
+            }
+        });
+        return () => unsubscribe();
+    }, []);
+
+    const navigateTo = (screen) => {
+        if (currentScreen === 'capture' && screen === 'friends') {
+            setHighlightFriendsEmail(true);
+        } else {
+            setHighlightFriendsEmail(false);
+        }
+        setCurrentScreen(screen);
+    };
+
+    if (!isAuthenticated) {
+        return (
+            <div className="mobile-container">
+                <div className="lang-switcher">
+                    <button className={`lang-btn ${language === 'tr' ? 'active' : ''}`} onClick={() => setLanguage('tr')}>TR</button>
+                    <button className={`lang-btn ${language === 'en' ? 'active' : ''}`} onClick={() => setLanguage('en')}>EN</button>
+                </div>
+                <LoginScreen
+                    language={language}
+                    translations={translations}
+                />
+            </div>
+        );
+    }
+
+    return (
+        <div className="mobile-container">
+
+            {currentScreen === 'capture' && <CaptureScreen onNavigate={navigateTo} language={language} translations={translations} />}
+            {currentScreen === 'voting' && <VotingFeedScreen onNavigate={navigateTo} language={language} translations={translations} />}
+            {currentScreen === 'friends' && <FriendsScreen language={language} translations={translations} highlightEmail={highlightFriendsEmail} />}
+            {currentScreen === 'wishlist' && <WishlistScreen language={language} translations={translations} />}
+            {currentScreen === 'profile' && <ProfileScreen language={language} translations={translations} />}
+
+            <div className="app-navigation">
+                <button onClick={() => navigateTo('voting')} className={currentScreen === 'voting' ? 'active' : ''}>
+                    <LayoutList size={24} />
+                    <span>{translations[language].nav.feed}</span>
+                </button>
+                <button onClick={() => navigateTo('friends')} className={currentScreen === 'friends' ? 'active' : ''}>
+                    <UserPlus size={24} />
+                    <span>{translations[language].nav.addFriend}</span>
+                </button>
+                <button onClick={() => navigateTo('capture')} className={currentScreen === 'capture' ? 'active' : ''}>
+                    <Camera size={24} />
+                    <span>{translations[language].nav.share}</span>
+                </button>
+                <button onClick={() => setCurrentScreen('wishlist')} className={currentScreen === 'wishlist' ? 'active' : ''}>
+                    <Heart size={24} />
+                    <span>{translations[language].nav.wishlist}</span>
+                </button>
+                <button onClick={() => setCurrentScreen('profile')} className={currentScreen === 'profile' ? 'active' : ''}>
+                    <User size={24} />
+                    <span>{translations[language].nav.profile}</span>
+                </button>
+            </div>
+        </div>
+    );
+}
+
+export default App;
