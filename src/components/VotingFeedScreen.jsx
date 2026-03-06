@@ -1,146 +1,138 @@
 import React, { useState, useEffect } from 'react';
 import { db, auth } from '../firebase';
-import { collection, query, orderBy, limit, onSnapshot, doc, updateDoc, arrayUnion, setDoc, serverTimestamp, where } from 'firebase/firestore';
-import { UserPlus } from 'lucide-react';
+import {
+    collection, query, orderBy, limit, onSnapshot,
+    doc, updateDoc, arrayUnion, setDoc, serverTimestamp, where
+} from 'firebase/firestore';
+import { UserPlus, Bookmark, Send } from 'lucide-react';
 
-const VotingFeedScreen = ({ onNavigate, language, translations }) => {
+const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
     const t = translations[language]?.voting || {};
     const [looks, setLooks] = useState([]);
+    const [isLoading, setIsLoading] = useState(true);
     const [commentTexts, setCommentTexts] = useState({});
+    const [savedLooks, setSavedLooks] = useState({});
 
     useEffect(() => {
-        if (!auth.currentUser) return;
+        if (!user) return; // user prop henüz gelmemişse bekle
 
         let unsubscribeLooks = null;
 
-        const friendsRef = collection(db, 'users', auth.currentUser.uid, 'friends');
+        const friendsRef = collection(db, 'users', user.uid, 'friends');
         const unsubscribeFriends = onSnapshot(friendsRef, (snapshot) => {
-            const friendIds = snapshot.docs.map(doc => doc.id);
-            const allowedIds = [auth.currentUser.uid, ...friendIds];
-
-            // Cleanup previous looks listener if it exists
+            const friendIds = snapshot.docs.map(d => d.id);
+            const allowedIds = [user.uid, ...friendIds];
             if (unsubscribeLooks) unsubscribeLooks();
 
+            // Firestore composite index hatasını önlemek için orderBy ve limit kaldırıldı, lokalde sıralanacak
             const q = query(
                 collection(db, 'looks'),
-                where('authorId', 'in', allowedIds),
-                orderBy('createdAt', 'desc'),
-                limit(20)
+                where('authorId', 'in', allowedIds)
             );
+            unsubscribeLooks = onSnapshot(q, (snap) => {
+                let fetched = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                // İstemci tarafında sırala (en yeniden en eskiye)
+                fetched.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+                // Son 20 gönderiyi al
+                fetched = fetched.slice(0, 20);
 
-            unsubscribeLooks = onSnapshot(q, (snapshot) => {
-                const fetchedLooks = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-                setLooks(fetchedLooks);
+                setLooks(fetched);
+                setIsLoading(false);
             }, (err) => {
-                console.error("Looks query error:", err);
+                console.error('Looks query error:', err);
+                setIsLoading(false);
             });
+        }, (err) => {
+            console.error('Friends query error:', err);
+            setIsLoading(false);
         });
 
         return () => {
             unsubscribeFriends();
             if (unsubscribeLooks) unsubscribeLooks();
         };
-    }, []);
+    }, [user]);
 
     const handleVote = async (lookId, type) => {
         if (!auth.currentUser) return;
         const userId = auth.currentUser.uid;
-
-        // Get recent look data from the current state (Avoid closure staleness issues)
         const currentLook = looks.find(l => l.id === lookId);
         if (!currentLook) return;
 
         const currentVotes = currentLook.votes || { love: 0, pass: 0 };
         const voters = currentLook.voters || {};
         const previousVote = voters[userId];
-
-        if (previousVote === type) {
-            return;
-        }
+        if (previousVote === type) return;
 
         const newVotes = { ...currentVotes };
         const newVoters = { ...voters };
-
-        if (previousVote) {
-            newVotes[previousVote] = Math.max(0, newVotes[previousVote] - 1);
-        }
-
+        if (previousVote) newVotes[previousVote] = Math.max(0, newVotes[previousVote] - 1);
         newVotes[type] = (newVotes[type] || 0) + 1;
         newVoters[userId] = type;
 
-        // --- Optimistic Update ---
-        setLooks(prevLooks => prevLooks.map(l =>
-            l.id === lookId ? { ...l, votes: newVotes, voters: newVoters } : l
-        ));
-
-        // --- Firebase Update ---
+        setLooks(prev => prev.map(l => l.id === lookId ? { ...l, votes: newVotes, voters: newVoters } : l));
         try {
-            const lookRef = doc(db, 'looks', lookId);
-            await updateDoc(lookRef, {
-                votes: newVotes,
-                voters: newVoters
-            });
-        } catch (error) {
-            console.error("Voting update error:", error);
-            // Optional: Revert local state if error occurs? 
-            // In most cases, the next snapshot will fix it.
-        }
+            await updateDoc(doc(db, 'looks', lookId), { votes: newVotes, voters: newVoters });
+        } catch (e) { console.error(e); }
     };
 
     const handleComment = async (lookId) => {
         const text = commentTexts[lookId];
-        if (!text || !text.trim()) return;
+        if (!text?.trim()) return;
 
-        const lookRef = doc(db, 'looks', lookId);
         const newComment = {
-            author: auth.currentUser?.displayName || "Misafir",
-            text: text,
-            color: '#80e619',
-            avatar: auth.currentUser?.displayName ? auth.currentUser.displayName[0].toUpperCase() : 'M',
+            author: auth.currentUser?.displayName || 'Misafir',
+            text: text.trim(),
+            color: '#E91E8C',
+            avatar: auth.currentUser?.displayName?.[0]?.toUpperCase() || 'M',
             timestamp: new Date().toISOString()
         };
-        await updateDoc(lookRef, {
-            comments: arrayUnion(newComment)
-        });
+
+        setLooks(prev => prev.map(l =>
+            l.id === lookId ? { ...l, comments: [...(l.comments || []), newComment] } : l
+        ));
         setCommentTexts(prev => ({ ...prev, [lookId]: '' }));
-    };
 
-    const updateCommentText = (lookId, text) => {
-        setCommentTexts(prev => ({ ...prev, [lookId]: text }));
-    };
-
-    const handleSaveToWishlist = async (look) => {
-        if (!look || !auth.currentUser) return;
         try {
-            await setDoc(doc(db, 'users', auth.currentUser.uid, 'wishlist', look.id), {
-                lookId: look.id,
-                imageUrl: look.imageUrl,
-                caption: look.caption,
-                addedAt: serverTimestamp()
-            });
-            alert("İstek listesine eklendi!");
-        } catch (error) {
-            console.error("Wishlist error:", error);
-            alert("Kaydedilemedi!");
+            await updateDoc(doc(db, 'looks', lookId), { comments: arrayUnion(newComment) });
+        } catch (e) {
+            console.error(e);
+            setLooks(prev => prev.map(l =>
+                l.id === lookId ? { ...l, comments: (l.comments || []).filter(c => c !== newComment) } : l
+            ));
         }
     };
 
-    if (!auth.currentUser) return null;
+    const handleSave = async (look) => {
+        if (!look || !auth.currentUser) return;
+        setSavedLooks(prev => ({ ...prev, [look.id]: !prev[look.id] }));
+        try {
+            await setDoc(doc(db, 'users', auth.currentUser.uid, 'wishlist', look.id), {
+                lookId: look.id, imageUrl: look.imageUrl, caption: look.caption, addedAt: serverTimestamp()
+            });
+        } catch (e) { console.error(e); }
+    };
 
+    if (isLoading) {
+        return (
+            <div style={{ background: 'var(--off-white)', minHeight: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <p style={{ color: 'var(--text-light)', fontWeight: '600' }}>Akış yükleniyor...</p>
+            </div>
+        );
+    }
+
+    // Boş akış
     if (looks.length === 0) {
         return (
-            <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen flex flex-col items-center justify-center p-8 text-center">
-                <div className="w-20 h-20 bg-primary/20 rounded-full flex items-center justify-center mb-6">
-                    <UserPlus size={40} className="text-primary" />
+            <div style={{ background: 'var(--off-white)', minHeight: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '32px', textAlign: 'center' }}>
+                <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'linear-gradient(135deg, rgba(233,30,140,0.15), rgba(155,89,182,0.15))', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' }}>
+                    <UserPlus size={40} color="#E91E8C" />
                 </div>
-                <h2 className="text-2xl font-bold mb-4">Henüz Gönderi Yok</h2>
-                <p className="text-slate-500 mb-8 max-w-xs">
-                    Akışında içerik görebilmek için arkadaş eklemelisin veya kendi görünümünü paylaşmalısın.
+                <h2 style={{ fontSize: '1.3rem', fontWeight: '700', color: 'var(--text-dark)', marginBottom: '12px' }}>Henüz Gönderi Yok</h2>
+                <p style={{ color: 'var(--text-light)', fontSize: '0.9rem', marginBottom: '32px', lineHeight: '1.5' }}>
+                    Akışında içerik görebilmek için arkadaş ekle veya ilk görünümünü paylaş.
                 </p>
-                <button
-                    onClick={() => onNavigate('friends')}
-                    className="stitch-btn-primary px-8 py-3 rounded-full font-bold shadow-lg shadow-primary/20"
-                >
+                <button onClick={() => onNavigate('friends')} className="stitch-btn-primary" style={{ padding: '12px 32px' }}>
                     Arkadaş Bul
                 </button>
             </div>
@@ -148,119 +140,212 @@ const VotingFeedScreen = ({ onNavigate, language, translations }) => {
     }
 
     return (
-        <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen relative flex h-auto w-full max-w-md mx-auto flex-col overflow-x-hidden shadow-2xl">
-            <header className="sticky top-0 z-50 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10 flex items-center p-4 justify-between min-h-[64px]">
-                <div style={{ width: 40 }} className="flex size-10 items-center justify-center"></div>
-                <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center capitalize">Akış</h1>
-                <div style={{ width: 40 }} className="flex w-10"></div>
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+
+            {/* ── Header ── */}
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <h1 style={{ fontSize: '1.3rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0 }}>
+                    Akış
+                </h1>
             </header>
 
+            {/* ── Gönderiler ── */}
+            <div style={{ padding: '16px', paddingBottom: '100px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                {looks.map((look) => {
+                    const totalVotes = (look.votes?.love || 0) + (look.votes?.pass || 0);
+                    const loveVotes = look.votes?.love || 0;
+                    const rating = totalVotes > 0 ? (loveVotes / totalVotes) * 5 : 0;
+                    const myVote = look.voters?.[auth.currentUser?.uid];
+                    const isOwn = look.authorId === auth.currentUser?.uid;
 
-
-            <main className="flex-1 overflow-y-auto p-4 space-y-12 pb-32">
-                {looks.map((lookItem) => (
-                    <div key={lookItem.id} className="space-y-6 block">
-                        <div className="rounded-xl overflow-hidden shadow-xl bg-white dark:bg-slate-800/50 border border-primary/5">
-                            <div className="relative w-full aspect-[3/4] bg-center bg-cover" style={{ backgroundImage: `url(${lookItem.imageUrl})` }}>
-                                <div className="absolute top-4 left-4 flex items-center gap-2 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/30">
-                                    <div className="size-6 rounded-full bg-primary/20 overflow-hidden font-bold flex items-center justify-center text-xs dark:text-white">
-                                        {lookItem.groupRequested ? lookItem.groupRequested[0].toUpperCase() : 'A'}
+                    return (
+                        <div key={look.id} style={{
+                            background: '#fff',
+                            borderRadius: '20px',
+                            overflow: 'hidden',
+                            boxShadow: '0 4px 20px rgba(233,30,140,0.08)',
+                            border: '1px solid rgba(233,30,140,0.08)'
+                        }}>
+                            {/* ── Instagram tarzı post header ── */}
+                            <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px', borderBottom: '1px solid rgba(233,30,140,0.06)' }}>
+                                {/* Stories-tarzı gradient avatar halkası */}
+                                <div style={{ padding: '2px', borderRadius: '50%', background: 'linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)' }}>
+                                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #FFE4F0, #E91E8C)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff', fontWeight: '700', fontSize: '0.85rem', color: '#fff' }}>
+                                        {look.authorName?.[0]?.toUpperCase() || look.groupRequested?.[0]?.toUpperCase() || '👤'}
                                     </div>
-                                    <span className="text-xs font-bold text-slate-900 dark:text-slate-100">{lookItem.groupRequested || 'Anonim'}</span>
                                 </div>
-                                <button onClick={() => handleSaveToWishlist(lookItem)} className="absolute top-4 right-4 flex items-center justify-center size-10 rounded-full bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 text-slate-900 dark:text-slate-100 hover:bg-white/90 transition-colors z-10 cursor-pointer shadow-lg hover:text-primary">
-                                    <span className="material-symbols-outlined text-xl">bookmark</span>
-                                </button>
-                            </div>
-                            <div className="p-5 space-y-4">
-                                <div className="flex justify-between items-start">
-                                    <div>
-                                        <h3 className="text-xl font-bold leading-tight">{lookItem.caption}</h3>
-                                        <p className="text-slate-500 dark:text-slate-400 text-sm">Grup: {lookItem.groupRequested || 'Tümü'}</p>
-                                    </div>
-                                    <span className="text-xs text-slate-400">Yeni</span>
-                                </div>
-                                <div className="space-y-3">
-                                    <div className="flex items-center justify-between">
-                                        <h4 className="text-xs font-black tracking-widest text-slate-400 uppercase">Toplam Oy: {(lookItem.votes?.love || 0) + (lookItem.votes?.pass || 0)}</h4>
-                                        <div className="flex gap-1">
-                                            {[1, 2, 3, 4, 5].map((star) => {
-                                                const totalVotes = (lookItem.votes?.love || 0) + (lookItem.votes?.pass || 0);
-                                                const loveVotes = lookItem.votes?.love || 0;
-                                                const rating = totalVotes > 0 ? (loveVotes / totalVotes) * 5 : 0;
-                                                const isFilled = star <= Math.round(rating);
-
-                                                return (
-                                                    <span
-                                                        key={star}
-                                                        className={`material-symbols-outlined text-xl transition-colors ${isFilled ? 'text-primary' : 'text-slate-300 dark:text-slate-600'}`}
-                                                        style={{ fontVariationSettings: isFilled ? "'FILL' 1" : "'FILL' 0" }}
-                                                    >
-                                                        star
-                                                    </span>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                    {lookItem.authorId !== auth.currentUser?.uid && (
-                                        <div className="flex gap-3">
-                                            <button onClick={() => handleVote(lookItem.id, 'love')} className={`flex-1 h-12 rounded-full font-bold flex items-center justify-center gap-2 transition-transform ${lookItem.voters?.[auth.currentUser?.uid] === 'love' ? 'bg-primary text-slate-900 shadow-lg shadow-primary/20 scale-[1.02] border-transparent' : 'bg-transparent border-2 border-primary/20 text-slate-900 dark:text-slate-100 hover:bg-primary/5'}`}>
-                                                <span className="material-symbols-outlined" style={{ fontVariationSettings: lookItem.voters?.[auth.currentUser?.uid] === 'love' ? "'FILL' 1" : "'FILL' 0" }}>favorite</span>
-                                                {t.love || "Bayıldım"} ({lookItem.votes?.love || 0})
-                                            </button>
-                                            <button onClick={() => handleVote(lookItem.id, 'pass')} className={`flex-1 h-12 rounded-full font-bold flex items-center justify-center gap-2 transition-transform ${lookItem.voters?.[auth.currentUser?.uid] === 'pass' ? 'bg-slate-800 text-white shadow-lg border-transparent scale-[1.02]' : 'bg-transparent border-2 border-primary/20 text-slate-900 dark:text-slate-100 hover:bg-primary/5'}`}>
-                                                <span className="material-symbols-outlined">close</span>
-                                                {t.pass || "Geç"} ({lookItem.votes?.pass || 0})
-                                            </button>
-                                        </div>
+                                <div style={{ flex: 1 }}>
+                                    <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: 'var(--text-dark)' }}>
+                                        {look.authorName || 'kullanici'}
+                                    </p>
+                                    {look.groupRequested && (
+                                        <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-light)' }}>{look.groupRequested}</p>
                                     )}
                                 </div>
+                                {/* Kaydet butonu */}
+                                <button onClick={() => handleSave(look)} style={{
+                                    background: 'none', border: 'none', cursor: 'pointer', padding: '6px',
+                                    color: savedLooks[look.id] ? '#E91E8C' : 'var(--text-light)'
+                                }}>
+                                    <Bookmark size={20} fill={savedLooks[look.id] ? '#E91E8C' : 'none'} />
+                                </button>
                             </div>
-                        </div>
 
-                        <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <h3 className="text-lg font-bold">Yorumlar</h3>
-                            </div>
-                            <div className="space-y-3">
-                                {lookItem.comments && lookItem.comments.length > 0 ? (
-                                    lookItem.comments.slice(-3).map((c, index) => (
-                                        <div key={index} className="flex gap-3 p-3 rounded-lg bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10">
-                                            <div className="size-10 rounded-full shrink-0 overflow-hidden bg-slate-200 flex items-center justify-center font-bold" style={{ backgroundColor: c.color }}>
-                                                {c.avatar}
-                                            </div>
-                                            <div className="flex-1">
-                                                <div className="flex justify-between items-center mb-0.5">
-                                                    <span className="text-sm font-bold">{c.author}</span>
-                                                    <span className="text-[10px] text-slate-400">Az önce</span>
-                                                </div>
-                                                <p className="text-sm text-slate-600 dark:text-slate-300">{c.text}</p>
-                                            </div>
-                                        </div>
-                                    ))
+                            {/* ── Fotoğraf ── */}
+                            <div style={{ width: '100%', aspectRatio: '4/5', overflow: 'hidden', background: '#FAF0F7', position: 'relative' }}>
+                                {look.imageUrl ? (
+                                    <img src={look.imageUrl} alt={look.caption} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
                                 ) : (
-                                    <p className="text-center text-slate-500 italic text-sm">İlk yorumu sen yap...</p>
+                                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '3rem' }}>👗</div>
+                                )}
+                            </div>
+
+                            {/* ── İçerik Alanı ── */}
+                            <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+
+                                {/* Caption / Başlık */}
+                                {look.caption && (
+                                    <p style={{ margin: 0, fontWeight: '600', fontSize: '1rem', color: 'var(--text-dark)' }}>
+                                        {look.caption}
+                                    </p>
                                 )}
 
-                                <div className="flex gap-2 items-center px-2 mt-4">
-                                    <div className="flex-1 relative">
-                                        <input
-                                            className="w-full h-10 rounded-full bg-slate-100 dark:bg-slate-800 border-none focus:ring-2 focus:ring-primary text-sm px-4 outline-none"
-                                            placeholder={t.commentPlaceholder || "Yorum ekle..."}
-                                            type="text"
-                                            value={commentTexts[lookItem.id] || ''}
-                                            onChange={(e) => updateCommentText(lookItem.id, e.target.value)}
-                                        />
+                                {/* ── Yıldız Değerlendirme ── */}
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <span style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                                        Toplam Oy: {totalVotes}
+                                    </span>
+                                    <div style={{ display: 'flex', gap: '2px' }}>
+                                        {[1, 2, 3, 4, 5].map((star) => {
+                                            const filled = star <= Math.round(rating);
+                                            return (
+                                                <span key={star} className="material-symbols-outlined" style={{
+                                                    fontSize: '20px',
+                                                    color: filled ? '#E91E8C' : '#F0D4E8',
+                                                    fontVariationSettings: filled ? "'FILL' 1" : "'FILL' 0",
+                                                    transition: 'color 0.2s'
+                                                }}>star</span>
+                                            );
+                                        })}
                                     </div>
-                                    <button onClick={() => handleComment(lookItem.id)} className="size-10 flex items-center justify-center rounded-full bg-primary text-slate-900 cursor-pointer hover:bg-green-400">
-                                        <span className="material-symbols-outlined text-xl">send</span>
-                                    </button>
+                                </div>
+
+                                {/* ── Oy Butonları (kendi gönderileri değilse) ── */}
+                                {!isOwn && (
+                                    <div style={{ display: 'flex', gap: '10px' }}>
+                                        {/* Bayıldım */}
+                                        <button
+                                            onClick={() => handleVote(look.id, 'love')}
+                                            style={{
+                                                flex: 1, height: '48px', borderRadius: '9999px',
+                                                fontWeight: '700', fontSize: '0.9rem',
+                                                border: 'none', cursor: 'pointer',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                                                transition: 'all 0.2s',
+                                                background: myVote === 'love'
+                                                    ? 'linear-gradient(135deg, #E91E8C, #FF6BB5)'
+                                                    : 'transparent',
+                                                color: myVote === 'love' ? '#fff' : '#E91E8C',
+                                                boxShadow: myVote === 'love' ? '0 4px 14px rgba(233,30,140,0.35)' : 'none',
+                                                outline: myVote === 'love' ? 'none' : '2px solid rgba(233,30,140,0.25)',
+                                                transform: myVote === 'love' ? 'scale(1.03)' : 'scale(1)'
+                                            }}
+                                        >
+                                            <span className="material-symbols-outlined" style={{ fontSize: '20px', fontVariationSettings: myVote === 'love' ? "'FILL' 1" : "'FILL' 0" }}>favorite</span>
+                                            {t.love || 'Bayıldım'} ({loveVotes})
+                                        </button>
+
+                                        {/* Geç */}
+                                        <button
+                                            onClick={() => handleVote(look.id, 'pass')}
+                                            style={{
+                                                flex: 1, height: '48px', borderRadius: '9999px',
+                                                fontWeight: '700', fontSize: '0.9rem',
+                                                border: 'none', cursor: 'pointer',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
+                                                transition: 'all 0.2s',
+                                                background: myVote === 'pass' ? '#2D1B47' : 'transparent',
+                                                color: myVote === 'pass' ? '#fff' : 'var(--text-light)',
+                                                outline: myVote === 'pass' ? 'none' : '2px solid rgba(155,89,182,0.2)',
+                                                transform: myVote === 'pass' ? 'scale(1.03)' : 'scale(1)'
+                                            }}
+                                        >
+                                            <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>close</span>
+                                            {t.pass || 'Geç'} ({look.votes?.pass || 0})
+                                        </button>
+                                    </div>
+                                )}
+
+                                {/* ── Yorumlar ── */}
+                                <div style={{ borderTop: '1px solid rgba(233,30,140,0.08)', paddingTop: '12px' }}>
+                                    {look.comments && look.comments.length > 0 && (
+                                        <div style={{ marginBottom: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                            {look.comments.slice(-3).map((c, i) => (
+                                                <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                                                    <div style={{
+                                                        width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
+                                                        background: `linear-gradient(135deg, ${c.color || '#E91E8C'}, #9B59B6)`,
+                                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                        fontSize: '0.7rem', fontWeight: '700', color: '#fff'
+                                                    }}>{c.avatar}</div>
+                                                    <div style={{ flex: 1, background: 'rgba(233,30,140,0.04)', borderRadius: '12px', padding: '8px 12px' }}>
+                                                        <span style={{ fontSize: '0.78rem', fontWeight: '700', color: 'var(--text-dark)', marginRight: '6px' }}>{c.author}</span>
+                                                        <span style={{ fontSize: '0.82rem', color: 'var(--text-dark)' }}>{c.text}</span>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    {/* Yorum input */}
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                        <div style={{
+                                            width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
+                                            background: 'linear-gradient(135deg, #E91E8C, #9B59B6)',
+                                            display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                            fontSize: '0.7rem', fontWeight: '700', color: '#fff'
+                                        }}>
+                                            {auth.currentUser?.displayName?.[0]?.toUpperCase() || 'M'}
+                                        </div>
+                                        <input
+                                            type="text"
+                                            placeholder={t.commentPlaceholder || 'Yorum ekle...'}
+                                            value={commentTexts[look.id] || ''}
+                                            onChange={(e) => setCommentTexts(prev => ({ ...prev, [look.id]: e.target.value }))}
+                                            onKeyDown={(e) => { if (e.key === 'Enter') handleComment(look.id); }}
+                                            style={{
+                                                flex: 1, background: 'rgba(233,30,140,0.06)', border: 'none', outline: 'none',
+                                                borderRadius: '9999px', padding: '9px 16px', fontSize: '0.85rem',
+                                                color: 'var(--text-dark)', caretColor: '#E91E8C'
+                                            }}
+                                        />
+                                        <button
+                                            onClick={() => handleComment(look.id)}
+                                            style={{
+                                                width: '36px', height: '36px', borderRadius: '50%', flexShrink: 0, border: 'none', cursor: 'pointer',
+                                                background: commentTexts[look.id]?.trim()
+                                                    ? 'linear-gradient(135deg, #E91E8C, #FF6BB5)'
+                                                    : 'rgba(233,30,140,0.1)',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'background 0.2s'
+                                            }}
+                                        >
+                                            <Send size={14} color={commentTexts[look.id]?.trim() ? '#fff' : '#E91E8C'} />
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                ))}
-            </main>
+                    );
+                })}
+            </div>
         </div>
     );
 };

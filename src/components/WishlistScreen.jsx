@@ -34,7 +34,7 @@ const WishlistScreen = ({ language, translations }) => {
                 {wishlistItems.length === 0 ? (
                     <div className="flex-1 flex flex-col items-center justify-center pb-20">
                         <div style={{ width: '100px', height: '100px', borderRadius: '50%', background: 'rgba(128, 230, 25, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' }}>
-                            <Heart size={40} color="#80e619" />
+                            <Heart size={40} color="#E91E8C" />
                         </div>
                         <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100 mb-2">{t.title || "İstek Listem"}</h2>
                         <p className="text-slate-500 text-center max-w-[80%]">{t.empty || "İstek listeniz henüz boş. Görünüm paylaşmaya başlayın!"}</p>
@@ -51,7 +51,7 @@ const WishlistScreen = ({ language, translations }) => {
                                 </div>
                                 <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
                                     <p style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: '600', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{item.caption || "Harika bir görünüm!"}</p>
-                                    <button style={{ marginTop: 'auto', background: '#80e619', color: '#0f172a', border: 'none', padding: '10px', borderRadius: '12px', fontWeight: '700', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', boxShadow: '0 4px 10px rgba(128, 230, 25, 0.2)' }}>
+                                    <button style={{ marginTop: 'auto', background: 'linear-gradient(135deg, #E91E8C, #FF6BB5)', color: '#fff', border: 'none', padding: '10px', borderRadius: '12px', fontWeight: '700', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(233, 30, 140, 0.25)' }}>
                                         <ShoppingBag size={14} />
                                         {t.buyNow || "Satın Al"}
                                     </button>

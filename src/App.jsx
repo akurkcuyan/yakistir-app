@@ -12,21 +12,34 @@ import { onAuthStateChanged } from 'firebase/auth';
 import './index.css';
 
 function App() {
+    const [user, setUser] = useState(null);
     const [isAuthenticated, setIsAuthenticated] = useState(false);
-    const [currentScreen, setCurrentScreen] = useState('capture');
+    const [isAuthPending, setIsAuthPending] = useState(true);
+    const [currentScreen, setCurrentScreen] = useState('voting');
     const [language, setLanguage] = useState('tr');
     const [highlightFriendsEmail, setHighlightFriendsEmail] = useState(false);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
-            if (user) {
+        const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+            if (firebaseUser) {
+                setUser(firebaseUser);
                 setIsAuthenticated(true);
             } else {
+                setUser(null);
                 setIsAuthenticated(false);
             }
+            setIsAuthPending(false);
         });
         return () => unsubscribe();
     }, []);
+
+    if (isAuthPending) {
+        return (
+            <div className="mobile-container" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ color: '#E91E8C', fontWeight: 'bold' }}>Yükleniyor...</div>
+            </div>
+        );
+    }
 
     const navigateTo = (screen) => {
         if (currentScreen === 'capture' && screen === 'friends') {
@@ -55,11 +68,11 @@ function App() {
     return (
         <div className="mobile-container">
 
-            {currentScreen === 'capture' && <CaptureScreen onNavigate={navigateTo} language={language} translations={translations} />}
-            {currentScreen === 'voting' && <VotingFeedScreen onNavigate={navigateTo} language={language} translations={translations} />}
-            {currentScreen === 'friends' && <FriendsScreen language={language} translations={translations} highlightEmail={highlightFriendsEmail} />}
-            {currentScreen === 'wishlist' && <WishlistScreen language={language} translations={translations} />}
-            {currentScreen === 'profile' && <ProfileScreen language={language} translations={translations} />}
+            {currentScreen === 'capture' && <CaptureScreen onNavigate={navigateTo} language={language} translations={translations} user={user} />}
+            {currentScreen === 'voting' && <VotingFeedScreen onNavigate={navigateTo} language={language} translations={translations} user={user} />}
+            {currentScreen === 'friends' && <FriendsScreen language={language} translations={translations} highlightEmail={highlightFriendsEmail} user={user} />}
+            {currentScreen === 'wishlist' && <WishlistScreen language={language} translations={translations} user={user} />}
+            {currentScreen === 'profile' && <ProfileScreen language={language} translations={translations} user={user} />}
 
             <div className="app-navigation">
                 <button onClick={() => navigateTo('voting')} className={currentScreen === 'voting' ? 'active' : ''}>

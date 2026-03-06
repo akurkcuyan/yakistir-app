@@ -161,9 +161,9 @@ const ProfileScreen = ({ language, translations }) => {
                     {isLoading ? (
                         <p className="text-center text-slate-500 my-8">Yükleniyor...</p>
                     ) : myLooks.length === 0 ? (
-                        <div className="bg-white dark:bg-slate-800/50 p-8 rounded-3xl text-center border border-primary/10 shadow-lg">
-                            <Camera size={48} className="mx-auto text-slate-300 dark:text-slate-600 mb-4" />
-                            <p className="text-slate-500">Henüz hiçbir görünüm paylaşmadınız.</p>
+                        <div className="bg-white dark:bg-slate-800/50 p-8 rounded-3xl text-center border border-primary/10 shadow-lg" style={{ background: 'rgba(255, 255, 255, 0.6)' }}>
+                            <Camera size={48} className="mx-auto mb-4" style={{ color: '#E91E8C', opacity: 0.4 }} />
+                            <p className="text-slate-500" style={{ color: '#9B7BB0' }}>Henüz hiçbir görünüm paylaşmadınız.</p>
                         </div>
                     ) : (
                         <div className="space-y-6">
@@ -192,7 +192,7 @@ const ProfileScreen = ({ language, translations }) => {
                                             <p className="text-xs text-slate-500">Hedef: {look.groupRequested || 'Tümü'}</p>
 
                                             <div className="mt-auto space-y-2">
-                                                <div className="flex gap-2 text-sm font-bold w-full justify-between items-center bg-green-50/50 dark:bg-green-900/20 px-3 py-2 rounded-lg text-green-600 dark:text-green-400">
+                                                <div className="flex gap-2 text-sm font-bold w-full justify-between items-center px-3 py-2 rounded-lg" style={{ background: 'rgba(233,30,140,0.08)', color: '#E91E8C' }}>
                                                     <span>Bayıldım</span>
                                                     <span>{look.votes?.love || 0}</span>
                                                 </div>
@@ -272,7 +272,8 @@ const ProfileScreen = ({ language, translations }) => {
                         <button
                             disabled={isSaving}
                             onClick={handleSaveProfile}
-                            className="w-full h-12 mt-4 bg-primary text-slate-900 font-bold rounded-xl flex items-center justify-center gap-2 hover:bg-[#72cc16] transition-colors disabled:opacity-50"
+                            className="w-full h-12 mt-4 font-bold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-white"
+                            style={{ background: isSaving ? '#ccc' : 'linear-gradient(135deg, #E91E8C, #FF6BB5)', boxShadow: '0 4px 14px rgba(233,30,140,0.3)' }}
                         >
                             <Save size={20} />
                             {isSaving ? "Kaydediliyor..." : "Kaydet"}

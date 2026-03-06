@@ -1,355 +1,493 @@
 import React, { useState } from 'react';
-import { Search, UserPlus, QrCode, Phone, ChevronRight, LogOut, MailPlus, Edit2, Trash2, Save, X } from 'lucide-react';
+import { UserPlus, Phone, MailPlus, BookUser, Users, Check, X, Trash2, Edit2, Save, ChevronDown, ChevronUp } from 'lucide-react';
 import { db, auth } from '../firebase';
-import { collection, query, where, getDocs, addDoc, serverTimestamp, onSnapshot, doc, deleteDoc, setDoc } from 'firebase/firestore';
+import {
+    collection, query, where, getDocs, addDoc,
+    serverTimestamp, onSnapshot, doc, deleteDoc, setDoc
+} from 'firebase/firestore';
+
+const APP_INVITE_URL = 'https://yakistir.app';
+
+// ── Küçük yardımcı bileşenler ─────────────────────────────────────
+
+const PinkBtn = ({ children, onClick, disabled, style = {}, outline = false }) => (
+    <button
+        onClick={onClick}
+        disabled={disabled}
+        style={{
+            background: outline ? 'transparent' : (disabled ? '#f0d4e8' : 'linear-gradient(135deg,#E91E8C,#FF6BB5)'),
+            color: outline ? '#E91E8C' : '#fff',
+            border: outline ? '1.5px solid rgba(233,30,140,0.3)' : 'none',
+            borderRadius: '9999px',
+            fontWeight: '700',
+            fontSize: '0.875rem',
+            padding: '10px 20px',
+            cursor: disabled ? 'not-allowed' : 'pointer',
+            boxShadow: outline || disabled ? 'none' : '0 4px 12px rgba(233,30,140,0.28)',
+            transition: 'all 0.2s',
+            display: 'flex', alignItems: 'center', gap: '6px',
+            whiteSpace: 'nowrap',
+            ...style
+        }}
+    >
+        {children}
+    </button>
+);
+
+const Avatar = ({ name = '?', size = 40 }) => {
+    const colors = ['#E91E8C', '#9B59B6', '#FF6BB5', '#C2157A', '#FF8C69'];
+    const colorIdx = (name.charCodeAt(0) || 0) % colors.length;
+    return (
+        <div style={{
+            width: size, height: size, borderRadius: '50%', flexShrink: 0,
+            background: `linear-gradient(135deg, ${colors[colorIdx]}, ${colors[(colorIdx + 1) % colors.length]})`,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontWeight: '700', fontSize: size * 0.38, color: '#fff'
+        }}>
+            {name.charAt(0).toUpperCase()}
+        </div>
+    );
+};
+
+const Section = ({ title, children }) => (
+    <div style={{ marginBottom: '24px' }}>
+        <h3 style={{ fontSize: '0.7rem', fontWeight: '800', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-light)', marginBottom: '10px', padding: '0 4px' }}>{title}</h3>
+        {children}
+    </div>
+);
+
+const Card = ({ children, style = {} }) => (
+    <div style={{ background: '#fff', borderRadius: '16px', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 2px 12px rgba(233,30,140,0.06)', ...style }}>
+        {children}
+    </div>
+);
+
+const TextInput = ({ placeholder, value, onChange, onKeyDown, type = 'text', inputRef }) => (
+    <input
+        ref={inputRef}
+        type={type}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        onKeyDown={onKeyDown}
+        style={{
+            flex: 1, border: 'none', outline: 'none', background: 'transparent',
+            fontSize: '0.9rem', color: 'var(--text-dark)', caretColor: '#E91E8C'
+        }}
+    />
+);
+
+// ── Ana bileşen ───────────────────────────────────────────────────
+
+const normalizePhone = (p) => p.replace(/[\s\-().]/g, '').replace(/^0/, '+90');
 
 const FriendsScreen = ({ language, translations, highlightEmail = false }) => {
     const t = translations[language]?.friends || {};
-    const [friendEmail, setFriendEmail] = useState('');
 
+    // State
+    const [friendEmail, setFriendEmail] = useState('');
+    const [friendPhone, setFriendPhone] = useState('');
+    const [addTab, setAddTab] = useState('email');
     const [isLoading, setIsLoading] = useState(false);
     const [pendingRequests, setPendingRequests] = useState([]);
     const [friends, setFriends] = useState([]);
-    const [selectedFriends, setSelectedFriends] = useState({});
-    const [groupName, setGroupName] = useState('');
-
     const [groups, setGroups] = useState([]);
+    const [groupName, setGroupName] = useState('');
+    const [selectedFriends, setSelectedFriends] = useState({});
     const [editingGroup, setEditingGroup] = useState(null);
-    const [editGroupMembers, setEditGroupMembers] = useState({});
     const [editGroupName, setEditGroupName] = useState('');
+    const [editGroupMembers, setEditGroupMembers] = useState({});
+    const [inviteModal, setInviteModal] = useState(null);
+    const [showCreateGroup, setShowCreateGroup] = useState(false);
+    const [contactsSupported] = useState(() => 'contacts' in navigator && 'ContactsManager' in window);
     const emailRef = React.useRef(null);
 
+    // ── Listeners ──────────────────────────────────────────────────
     React.useEffect(() => {
         if (highlightEmail && emailRef.current) {
             emailRef.current.focus();
-            emailRef.current.scrollIntoView({ behavior: 'smooth' });
+            setAddTab('email');
         }
     }, [highlightEmail]);
 
     React.useEffect(() => {
         if (!auth.currentUser) return;
-
-        const requestsRef = collection(db, 'users', auth.currentUser.uid, 'friendRequests');
-        const q = query(requestsRef, where('status', '==', 'pending'));
-
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const requests = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-            setPendingRequests(requests);
-        });
-
-        return () => unsubscribe();
+        const q = query(collection(db, 'users', auth.currentUser.uid, 'friendRequests'), where('status', '==', 'pending'));
+        const unsub = onSnapshot(q, snap => setPendingRequests(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+        return unsub;
     }, []);
 
     React.useEffect(() => {
         if (!auth.currentUser) return;
-        const friendsRef = collection(db, 'users', auth.currentUser.uid, 'friends');
-        const unsubscribe = onSnapshot(friendsRef, (snapshot) => {
-            const fList = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-            setFriends(fList);
-        });
-        return () => unsubscribe();
+        const unsub = onSnapshot(collection(db, 'users', auth.currentUser.uid, 'friends'), snap =>
+            setFriends(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+        );
+        return unsub;
     }, []);
 
     React.useEffect(() => {
         if (!auth.currentUser) return;
-        const colRef = collection(db, 'users', auth.currentUser.uid, 'groups');
-        const unsubscribe = onSnapshot(colRef, (snapshot) => {
-            setGroups(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        });
-        return () => unsubscribe();
+        const unsub = onSnapshot(collection(db, 'users', auth.currentUser.uid, 'groups'), snap =>
+            setGroups(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+        );
+        return unsub;
     }, []);
 
-    const handleEditGroupClick = (group) => {
-        setEditingGroup(group.id);
-        setEditGroupName(group.name);
-        const memberMap = {};
-        group.members.forEach(mId => { memberMap[mId] = true; });
-        setEditGroupMembers(memberMap);
-    };
-
-    const handleUpdateGroup = async () => {
-        if (!editingGroup) return;
-        const selectedIds = Object.keys(editGroupMembers).filter(id => editGroupMembers[id]);
-        if (selectedIds.length === 0 || !editGroupName.trim()) {
-            alert("Lütfen en az 1 kişi seçin ve grup adını girin.");
-            return;
-        }
-        setIsLoading(true);
-        try {
-            await setDoc(doc(db, 'users', auth.currentUser.uid, 'groups', editingGroup), {
-                name: editGroupName.trim(),
-                members: selectedIds
-            }, { merge: true });
-            alert("Grup güncellendi!");
-            setEditingGroup(null);
-            setEditGroupMembers({});
-            setEditGroupName('');
-        } catch (e) {
-            console.error(e);
-            alert("Hata oluştu.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleDeleteGroup = async (groupId) => {
-        if (!window.confirm("Bu grubu silmek istediğinden emin misin?")) return;
-        try {
-            await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'groups', groupId));
-        } catch (e) { console.error(e); }
-    };
-
-    const handleCreateGroup = async () => {
-        const selectedIds = Object.keys(selectedFriends).filter(id => selectedFriends[id]);
-        if (selectedIds.length === 0 || !groupName.trim()) {
-            alert("Lütfen en az 1 kişi seçin ve grup adını girin.");
-            return;
-        }
-        setIsLoading(true);
-        try {
-            await addDoc(collection(db, 'users', auth.currentUser.uid, 'groups'), {
-                name: groupName.trim(),
-                members: selectedIds,
-                createdAt: serverTimestamp()
-            });
-            alert("Grup başarıyla oluşturuldu!");
-            setGroupName('');
-            setSelectedFriends({});
-        } catch (error) {
-            console.error("Error creating group:", error);
-            alert("Grup oluşturulurken hata meydan geldi.");
-        } finally {
-            setIsLoading(false);
-        }
-    };
-
-    const handleAccept = async (request) => {
-        try {
-            // Add to current user's friends
-            await setDoc(doc(db, 'users', auth.currentUser.uid, 'friends', request.fromUserId), {
-                userId: request.fromUserId,
-                email: request.fromEmail,
-                name: request.fromName,
-                addedAt: serverTimestamp()
-            });
-
-            // Add to other user's friends
-            await setDoc(doc(db, 'users', request.fromUserId, 'friends', auth.currentUser.uid), {
-                userId: auth.currentUser.uid,
-                email: auth.currentUser.email,
-                name: auth.currentUser.displayName || auth.currentUser.email.split('@')[0],
-                addedAt: serverTimestamp()
-            });
-
-            // Delete the request
-            await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'friendRequests', request.id));
-        } catch (error) {
-            console.error("Error accepting request:", error);
-            alert("İstek kabul edilirken hata oluştu.");
-        }
-    };
-
-    const handleReject = async (requestId) => {
-        try {
-            await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'friendRequests', requestId));
-        } catch (error) {
-            console.error("Error rejecting request:", error);
-        }
+    // ── Handlers ───────────────────────────────────────────────────
+    const sendFriendRequest = async (targetUserId, targetEmail = '') => {
+        await addDoc(collection(db, 'users', targetUserId, 'friendRequests'), {
+            fromUserId: auth.currentUser.uid,
+            fromEmail: auth.currentUser.email,
+            fromName: auth.currentUser.displayName || auth.currentUser.email.split('@')[0],
+            status: 'pending',
+            sentAt: serverTimestamp()
+        });
+        alert('Arkadaşlık isteği gönderildi! 🎉');
     };
 
     const handleAddFriend = async () => {
         if (!friendEmail.trim() || !auth.currentUser) return;
         setIsLoading(true);
-
         try {
-            // Find user by email
-            const usersRef = collection(db, 'users');
-            const q = query(usersRef, where('email', '==', friendEmail.trim().toLowerCase()));
-            const querySnapshot = await getDocs(q);
-
-            if (querySnapshot.empty) {
-                alert("Bu e-posta adresiyle kayıtlı bir kullanıcı bulunamadı.");
-                setIsLoading(false);
-                return;
-            }
-
-            const targetUserDoc = querySnapshot.docs[0];
-            const targetUserId = targetUserDoc.id;
-
-            if (targetUserId === auth.currentUser.uid) {
-                alert("Kendinize arkadaşlık isteği gönderemezsiniz.");
-                setIsLoading(false);
-                return;
-            }
-
-            // check if request already sent could be done here, but skipping for simplicity
-
-            await addDoc(collection(db, 'users', targetUserId, 'friendRequests'), {
-                fromUserId: auth.currentUser.uid,
-                fromEmail: auth.currentUser.email,
-                fromName: auth.currentUser.displayName || auth.currentUser.email.split('@')[0],
-                status: 'pending',
-                createdAt: serverTimestamp()
-            });
-
-            alert(`${friendEmail} kullanıcısına arkadaşlık isteği gönderildi!`);
+            const snap = await getDocs(query(collection(db, 'users'), where('email', '==', friendEmail.trim().toLowerCase())));
+            if (snap.empty) { alert('Bu e-posta ile kayıtlı kullanıcı bulunamadı.'); return; }
+            const target = snap.docs[0];
+            if (target.id === auth.currentUser.uid) { alert('Kendinize istek gönderemezsiniz.'); return; }
+            await sendFriendRequest(target.id, friendEmail.trim().toLowerCase());
             setFriendEmail('');
-        } catch (error) {
-            console.error("Error sending friend request: ", error);
-            alert("İstek gönderilirken bir hata oluştu.");
-        } finally {
-            setIsLoading(false);
-        }
+        } catch (e) { console.error(e); alert('Bir hata oluştu.'); }
+        finally { setIsLoading(false); }
     };
 
+    const handleAddFriendByPhone = async () => {
+        if (!friendPhone.trim() || !auth.currentUser) return;
+        setIsLoading(true);
+        const normalized = normalizePhone(friendPhone.trim());
+        try {
+            const snap = await getDocs(query(collection(db, 'users'), where('phone', '==', normalized)));
+            if (snap.empty) { setInviteModal({ phone: normalized, name: '' }); return; }
+            const target = snap.docs[0];
+            if (target.id === auth.currentUser.uid) { alert('Kendinize istek gönderemezsiniz.'); return; }
+            await sendFriendRequest(target.id);
+            setFriendPhone('');
+        } catch (e) { console.error(e); alert('Bir hata oluştu.'); }
+        finally { setIsLoading(false); }
+    };
+
+    const handlePickContact = async () => {
+        if (!contactsSupported) return;
+        try {
+            const contacts = await navigator.contacts.select(['name', 'tel', 'email'], { multiple: false });
+            if (!contacts.length) return;
+            const contact = contacts[0];
+            const phone = contact.tel?.[0] ? normalizePhone(contact.tel[0]) : null;
+            const email = contact.email?.[0] || null;
+
+            if (phone) {
+                const snap = await getDocs(query(collection(db, 'users'), where('phone', '==', phone)));
+                if (!snap.empty) { await sendFriendRequest(snap.docs[0].id); return; }
+            }
+            if (email) {
+                const snap = await getDocs(query(collection(db, 'users'), where('email', '==', email.toLowerCase())));
+                if (!snap.empty) { await sendFriendRequest(snap.docs[0].id); return; }
+            }
+            setInviteModal({ phone: phone || '', name: contact.name?.[0] || '' });
+        } catch (e) { console.error(e); }
+    };
+
+    const handleAccept = async (req) => {
+        try {
+            await setDoc(doc(db, 'users', auth.currentUser.uid, 'friends', req.fromUserId), { userId: req.fromUserId, email: req.fromEmail, name: req.fromName, addedAt: serverTimestamp() });
+            await setDoc(doc(db, 'users', req.fromUserId, 'friends', auth.currentUser.uid), { userId: auth.currentUser.uid, email: auth.currentUser.email, name: auth.currentUser.displayName || auth.currentUser.email.split('@')[0], addedAt: serverTimestamp() });
+            await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'friendRequests', req.id));
+        } catch (e) { console.error(e); alert('Hata oluştu.'); }
+    };
+
+    const handleReject = async (reqId) => { await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'friendRequests', reqId)); };
+
+    const handleCreateGroup = async () => {
+        const ids = Object.keys(selectedFriends).filter(id => selectedFriends[id]);
+        if (!groupName.trim() || ids.length === 0) { alert('Grup adı ve en az 1 kişi seçin.'); return; }
+        setIsLoading(true);
+        try {
+            await addDoc(collection(db, 'users', auth.currentUser.uid, 'groups'), { name: groupName.trim(), members: ids, createdAt: serverTimestamp() });
+            setGroupName(''); setSelectedFriends({}); setShowCreateGroup(false);
+            alert('Grup oluşturuldu! 🎉');
+        } catch (e) { alert('Hata oluştu.'); }
+        finally { setIsLoading(false); }
+    };
+
+    const handleUpdateGroup = async () => {
+        if (!editingGroup) return;
+        const ids = Object.keys(editGroupMembers).filter(id => editGroupMembers[id]);
+        if (!editGroupName.trim() || ids.length === 0) { alert('Grup adı ve en az 1 kişi seçin.'); return; }
+        setIsLoading(true);
+        try {
+            await setDoc(doc(db, 'users', auth.currentUser.uid, 'groups', editingGroup), { name: editGroupName.trim(), members: ids }, { merge: true });
+            setEditingGroup(null);
+        } catch (e) { alert('Hata oluştu.'); }
+        finally { setIsLoading(false); }
+    };
+
+    const handleDeleteGroup = async (gid) => { if (!window.confirm('Bu grubu silmek istediğine emin misin?')) return; await deleteDoc(doc(db, 'users', auth.currentUser.uid, 'groups', gid)); };
+
+    // ── Render ─────────────────────────────────────────────────────
     return (
-        <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 h-full relative flex w-full flex-col overflow-x-hidden">
-            <header className="sticky top-0 z-50 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10 flex items-center p-4 justify-between min-h-[64px]">
-                <div style={{ width: 40 }} className="flex size-10 items-center justify-center"></div>
-                <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center capitalize">{t.title || "Arkadaşlar"}</h1>
-                <div style={{ width: 40 }} className="flex w-10"></div>
+        <div style={{ background: 'var(--off-white)', height: '100%', display: 'flex', flexDirection: 'column' }}>
+
+            {/* Header */}
+            <header style={{ padding: '36px 20px 8px', background: 'rgba(255,245,251,0.9)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(233,30,140,0.08)', flexShrink: 0 }}>
+                <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', background: 'linear-gradient(90deg,#E91E8C,#9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                    Arkadaşlar
+                </h1>
             </header>
 
-            <main className="stitch-main" style={{ paddingBottom: '120px' }}>
-                <div
-                    ref={emailRef}
-                    style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        background: '#fff',
-                        borderRadius: '9999px',
-                        padding: '8px 12px 8px 16px',
-                        margin: '8px 0 24px 0',
-                        border: highlightEmail ? '2px solid #80e619' : '1px solid #e2e8f0',
-                        boxShadow: highlightEmail ? '0 0 15px rgba(128, 230, 25, 0.4)' : '0 4px 6px -1px rgba(0,0,0,0.05)',
-                        transition: 'all 0.3s ease'
-                    }}
-                >
-                    <MailPlus size={20} color={highlightEmail ? "#80e619" : "#94a3b8"} style={{ marginRight: '12px' }} />
-                    <input
-                        type="email"
-                        placeholder={t.searchByEmail || "E-posta ile ekle..."}
-                        value={friendEmail}
-                        onChange={(e) => setFriendEmail(e.target.value)}
-                        style={{ border: 'none', background: 'transparent', outline: 'none', flex: 1, fontSize: '0.95rem', color: '#0f172a' }}
-                    />
-                    <button onClick={handleAddFriend} disabled={isLoading} style={{ background: isLoading ? '#ccc' : '#80e619', color: '#0f172a', border: 'none', padding: '8px 16px', borderRadius: '9999px', fontWeight: '700', fontSize: '0.85rem', cursor: isLoading ? 'not-allowed' : 'pointer', marginLeft: '8px', boxShadow: '0 4px 10px rgba(128, 230, 25, 0.3)' }}>
-                        {isLoading ? 'Gönderiliyor...' : 'Ekle'}
-                    </button>
-                </div>
+            {/* Scrollable body */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 100px' }}>
 
-
-                <h3 className="stitch-qs-header" style={{ padding: 0, marginBottom: '16px' }}>{t.pending || "Bekleyen İstekler"}</h3>
-                {pendingRequests.length === 0 ? (
-                    <p style={{ textAlign: 'center', color: '#64748b', fontSize: '0.9rem', marginBottom: '32px' }}>Henüz bir arkadaşlık isteği yok.</p>
-                ) : (
-                    pendingRequests.map(req => (
-                        <div key={req.id} style={{ background: '#fff', borderRadius: '24px', padding: '16px', marginBottom: '12px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                            <div style={{ width: '48px', height: '48px', background: '#f1f5f9', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontWeight: 'bold' }}>
-                                {req.fromName.charAt(0).toUpperCase()}
-                            </div>
-                            <div style={{ flex: 1 }}>
-                                <strong style={{ display: 'block', fontSize: '0.95rem', color: '#0f172a' }}>{req.fromName}</strong>
-                                <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{req.fromEmail}</span>
-                            </div>
-                            <button onClick={() => handleReject(req.id)} style={{ background: '#f1f5f9', color: '#64748b', border: 'none', padding: '10px 14px', borderRadius: '9999px', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer' }}>Reddet</button>
-                            <button onClick={() => handleAccept(req)} style={{ background: '#80e619', color: '#0f172a', border: 'none', padding: '10px 14px', borderRadius: '9999px', fontWeight: '700', fontSize: '0.85rem', cursor: 'pointer', boxShadow: '0 4px 10px rgba(128, 230, 25, 0.3)' }}>Kabul Et</button>
+                {/* ── Arkadaş Ekle ─────────────────────────────── */}
+                <Section title="Arkadaş Ekle">
+                    <Card>
+                        {/* Tab switcher */}
+                        <div style={{ display: 'flex', padding: '6px', borderBottom: '1px solid rgba(233,30,140,0.06)' }}>
+                            {[{ key: 'email', icon: <MailPlus size={15} />, label: 'E-posta' }, { key: 'phone', icon: <Phone size={15} />, label: 'Telefon' }].map(tab => (
+                                <button key={tab.key} onClick={() => setAddTab(tab.key)} style={{
+                                    flex: 1, padding: '8px', borderRadius: '10px', border: 'none', cursor: 'pointer', fontWeight: '700', fontSize: '0.82rem',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px',
+                                    background: addTab === tab.key ? 'linear-gradient(135deg,#E91E8C,#FF6BB5)' : 'transparent',
+                                    color: addTab === tab.key ? '#fff' : 'var(--text-light)',
+                                    transition: 'all 0.2s'
+                                }}>
+                                    {tab.icon}{tab.label}
+                                </button>
+                            ))}
                         </div>
-                    ))
-                )}
 
+                        {/* Input row */}
+                        <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            {addTab === 'email' ? (
+                                <>
+                                    <MailPlus size={18} color={highlightEmail ? '#E91E8C' : '#C9A8D9'} />
+                                    <TextInput
+                                        inputRef={emailRef}
+                                        type="email"
+                                        placeholder="arkadas@email.com"
+                                        value={friendEmail}
+                                        onChange={e => setFriendEmail(e.target.value)}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFriend()}
+                                    />
+                                    <PinkBtn onClick={handleAddFriend} disabled={isLoading || !friendEmail.trim()}>
+                                        {isLoading ? '...' : 'Ekle'}
+                                    </PinkBtn>
+                                </>
+                            ) : (
+                                <>
+                                    <Phone size={18} color="#C9A8D9" />
+                                    <TextInput
+                                        type="tel"
+                                        placeholder="05XX XXX XX XX"
+                                        value={friendPhone}
+                                        onChange={e => setFriendPhone(e.target.value)}
+                                        onKeyDown={e => e.key === 'Enter' && handleAddFriendByPhone()}
+                                    />
+                                    <PinkBtn onClick={handleAddFriendByPhone} disabled={isLoading || !friendPhone.trim()}>
+                                        {isLoading ? '...' : 'Davet Et'}
+                                    </PinkBtn>
+                                </>
+                            )}
+                        </div>
 
-                <h3 className="stitch-qs-header" style={{ padding: 0, marginBottom: '16px', marginTop: '32px' }}>{t.friendsList || "Arkadaşlarım"}</h3>
-                {friends.length === 0 ? (
-                    <p style={{ textAlign: 'center', color: '#64748b', fontSize: '0.9rem', marginBottom: '32px' }}>Henüz ekli arkadaşın yok.</p>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
-                        {friends.map(f => (
-                            <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '16px', background: '#fff', padding: '16px', borderRadius: '20px', border: '1px solid #e2e8f0', cursor: 'pointer' }} onClick={() => setSelectedFriends(prev => ({ ...prev, [f.id]: !prev[f.id] }))}>
-                                <input type="checkbox" checked={!!selectedFriends[f.id]} readOnly style={{ width: '20px', height: '20px', accentColor: '#80e619' }} />
-                                <div style={{ width: '40px', height: '40px', background: '#f1f5f9', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontWeight: 'bold' }}>
-                                    {f.name.charAt(0).toUpperCase()}
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <strong style={{ display: 'block', fontSize: '0.95rem', color: '#0f172a' }}>{f.name}</strong>
-                                    <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{f.email}</span>
-                                </div>
-                            </div>
-                        ))}
-                        {Object.values(selectedFriends).some(v => v) && (
-                            <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '24px', border: '1px border #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
-                                <strong style={{ fontSize: '0.95rem', color: '#0f172a' }}>Yeni Grup Oluştur</strong>
-                                <input
-                                    type="text"
-                                    placeholder="Grup Adı (Örn: Stil Ekibim)"
-                                    value={groupName}
-                                    onChange={e => setGroupName(e.target.value)}
-                                    style={{ padding: '12px 16px', borderRadius: '12px', border: '1px solid #cbd5e1', outline: 'none', width: '100%', fontSize: '0.9rem' }}
-                                />
-                                <button disabled={isLoading} onClick={handleCreateGroup} style={{ background: '#80e619', color: '#0f172a', border: 'none', padding: '12px', borderRadius: '9999px', fontWeight: '700', cursor: 'pointer', boxShadow: '0 4px 10px rgba(128,230,25,0.3)' }}>
-                                    {isLoading ? 'Oluşturuluyor...' : 'Grubu Kaydet'}
+                        {/* Rehberden Seç */}
+                        {addTab === 'phone' && contactsSupported && (
+                            <div style={{ padding: '0 16px 12px' }}>
+                                <button onClick={handlePickContact} style={{
+                                    width: '100%', padding: '10px', borderRadius: '10px', border: '1.5px dashed rgba(233,30,140,0.3)',
+                                    background: 'rgba(233,30,140,0.04)', color: '#E91E8C', fontWeight: '700', fontSize: '0.85rem',
+                                    cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+                                }}>
+                                    <BookUser size={16} /> Rehberden Seç & Davet Et
                                 </button>
                             </div>
                         )}
-                    </div>
+                    </Card>
+                </Section>
+
+                {/* ── Bekleyen İstekler ─────────────────────────── */}
+                {pendingRequests.length > 0 && (
+                    <Section title={`İstekler (${pendingRequests.length})`}>
+                        <Card>
+                            {pendingRequests.map((req, i) => (
+                                <div key={req.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: i < pendingRequests.length - 1 ? '1px solid rgba(233,30,140,0.06)' : 'none' }}>
+                                    <Avatar name={req.fromName || req.fromEmail} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: 'var(--text-dark)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{req.fromName || req.fromEmail.split('@')[0]}</p>
+                                        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-light)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{req.fromEmail}</p>
+                                    </div>
+                                    <div style={{ display: 'flex', gap: '6px' }}>
+                                        <button onClick={() => handleReject(req.id)} style={{ width: '34px', height: '34px', borderRadius: '50%', border: '1.5px solid #f0d4e8', background: '#fff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#C9A8D9' }}>
+                                            <X size={16} />
+                                        </button>
+                                        <button onClick={() => handleAccept(req)} style={{ width: '34px', height: '34px', borderRadius: '50%', border: 'none', background: 'linear-gradient(135deg,#E91E8C,#FF6BB5)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', boxShadow: '0 3px 10px rgba(233,30,140,0.3)' }}>
+                                            <Check size={16} />
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </Card>
+                    </Section>
                 )}
 
+                {/* ── Arkadaş Listesi ───────────────────────────── */}
+                <Section title={`Arkadaşlarım (${friends.length})`}>
+                    {friends.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-light)', fontSize: '0.875rem' }}>
+                            Henüz arkadaşın yok. Yukarıdan ekleyebilirsin 👆
+                        </div>
+                    ) : (
+                        <Card>
+                            {friends.map((f, i) => (
+                                <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: i < friends.length - 1 ? '1px solid rgba(233,30,140,0.06)' : 'none' }}>
+                                    <Avatar name={f.name || f.email} />
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: 'var(--text-dark)' }}>{f.name || f.email.split('@')[0]}</p>
+                                        <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-light)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.email}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </Card>
+                    )}
+                </Section>
 
-                <h3 className="stitch-qs-header" style={{ padding: 0, marginBottom: '16px', marginTop: '32px' }}>Gruplarım</h3>
-                {groups.length === 0 ? (
-                    <p style={{ textAlign: 'center', color: '#64748b', fontSize: '0.9rem', marginBottom: '32px' }}>Henüz aktif bir grubun yok.</p>
-                ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        {groups.map(g => (
-                            <div key={g.id} style={{ background: '#fff', padding: '16px', borderRadius: '20px', border: editingGroup === g.id ? '2px solid #80e619' : '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* ── Gruplar ───────────────────────────────────── */}
+                <Section title="Gruplarım">
 
-                                {editingGroup === g.id ? (
-                                    <>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                                            <input
-                                                type="text"
-                                                value={editGroupName}
-                                                onChange={e => setEditGroupName(e.target.value)}
-                                                style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', flex: 1, marginRight: '12px', fontSize: '0.9rem' }}
-                                            />
+                    {/* Yeni Grup Oluştur toggle */}
+                    <button
+                        onClick={() => setShowCreateGroup(v => !v)}
+                        style={{ width: '100%', padding: '12px 16px', borderRadius: '14px', border: '1.5px dashed rgba(233,30,140,0.3)', background: showCreateGroup ? 'rgba(233,30,140,0.06)' : 'transparent', color: '#E91E8C', fontWeight: '700', fontSize: '0.875rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginBottom: '12px', transition: 'all 0.2s' }}
+                    >
+                        <Users size={16} />
+                        Yeni Grup Oluştur
+                        {showCreateGroup ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </button>
+
+                    {/* Grup oluşturma formu */}
+                    {showCreateGroup && (
+                        <Card style={{ marginBottom: '12px', padding: '16px' }}>
+                            <input
+                                type="text"
+                                placeholder="Grup adı..."
+                                value={groupName}
+                                onChange={e => setGroupName(e.target.value)}
+                                style={{ width: '100%', padding: '10px 14px', borderRadius: '10px', border: '1.5px solid rgba(233,30,140,0.15)', outline: 'none', fontFamily: 'inherit', fontSize: '0.875rem', color: 'var(--text-dark)', marginBottom: '12px', boxSizing: 'border-box', background: 'rgba(233,30,140,0.03)' }}
+                            />
+                            <p style={{ margin: '0 0 8px', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Üye Seç</p>
+                            {friends.length === 0 ? (
+                                <p style={{ color: 'var(--text-light)', fontSize: '0.82rem', textAlign: 'center', padding: '8px' }}>Önce arkadaş ekle</p>
+                            ) : (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '12px' }}>
+                                    {friends.map(f => (
+                                        <div key={f.id} onClick={() => setSelectedFriends(p => ({ ...p, [f.id]: !p[f.id] }))} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '10px', cursor: 'pointer', background: selectedFriends[f.id] ? 'rgba(233,30,140,0.08)' : '#faf0f7', border: `1.5px solid ${selectedFriends[f.id] ? 'rgba(233,30,140,0.3)' : 'transparent'}`, transition: 'all 0.15s' }}>
+                                            <div style={{ width: '20px', height: '20px', borderRadius: '50%', border: `2px solid ${selectedFriends[f.id] ? '#E91E8C' : '#f0d4e8'}`, background: selectedFriends[f.id] ? '#E91E8C' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.15s' }}>
+                                                {selectedFriends[f.id] && <Check size={12} color="#fff" />}
+                                            </div>
+                                            <Avatar name={f.name || f.email} size={28} />
+                                            <span style={{ fontSize: '0.875rem', fontWeight: '600', color: 'var(--text-dark)' }}>{f.name || f.email.split('@')[0]}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                            <PinkBtn
+                                onClick={handleCreateGroup}
+                                disabled={isLoading || !groupName.trim() || !Object.values(selectedFriends).some(Boolean)}
+                                style={{ width: '100%', justifyContent: 'center' }}
+                            >
+                                {isLoading ? 'Oluşturuluyor...' : 'Grubu Oluştur'}
+                            </PinkBtn>
+                        </Card>
+                    )}
+
+                    {/* Mevcut gruplar */}
+                    {groups.length === 0 ? (
+                        <div style={{ textAlign: 'center', padding: '16px', color: 'var(--text-light)', fontSize: '0.875rem' }}>Henüz grup yok.</div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            {groups.map(g => (
+                                <Card key={g.id} style={{ padding: '14px 16px' }}>
+                                    {editingGroup === g.id ? (
+                                        // Düzenleme modu
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                            <input type="text" value={editGroupName} onChange={e => setEditGroupName(e.target.value)} style={{ padding: '8px 12px', borderRadius: '10px', border: '1.5px solid rgba(233,30,140,0.2)', outline: 'none', fontFamily: 'inherit', fontSize: '0.875rem' }} />
+                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                {friends.map(f => (
+                                                    <div key={f.id} onClick={() => setEditGroupMembers(p => ({ ...p, [f.id]: !p[f.id] }))} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '8px', cursor: 'pointer', background: editGroupMembers[f.id] ? 'rgba(233,30,140,0.07)' : 'transparent' }}>
+                                                        <div style={{ width: '16px', height: '16px', borderRadius: '4px', border: `2px solid ${editGroupMembers[f.id] ? '#E91E8C' : '#f0d4e8'}`, background: editGroupMembers[f.id] ? '#E91E8C' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                            {editGroupMembers[f.id] && <Check size={10} color="#fff" />}
+                                                        </div>
+                                                        <span style={{ fontSize: '0.82rem', color: 'var(--text-dark)' }}>{f.name || f.email.split('@')[0]}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
                                             <div style={{ display: 'flex', gap: '8px' }}>
-                                                <button onClick={handleUpdateGroup} disabled={isLoading} style={{ background: '#80e619', color: '#0f172a', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}><Save size={18} /></button>
-                                                <button onClick={() => setEditingGroup(null)} style={{ background: '#f1f5f9', color: '#64748b', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer' }}><X size={18} /></button>
+                                                <PinkBtn onClick={handleUpdateGroup} disabled={isLoading} style={{ flex: 1, justifyContent: 'center' }}>
+                                                    <Save size={14} /> Kaydet
+                                                </PinkBtn>
+                                                <PinkBtn outline onClick={() => setEditingGroup(null)} style={{ flex: 1, justifyContent: 'center' }}>
+                                                    <X size={14} /> Vazgeç
+                                                </PinkBtn>
                                             </div>
                                         </div>
-
-                                        <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '8px' }}>
-                                            {friends.map(f => (
-                                                <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px', cursor: 'pointer' }} onClick={() => setEditGroupMembers(prev => ({ ...prev, [f.id]: !prev[f.id] }))}>
-                                                    <input type="checkbox" checked={!!editGroupMembers[f.id]} readOnly style={{ width: '16px', height: '16px', accentColor: '#80e619' }} />
-                                                    <span style={{ fontSize: '0.9rem', color: '#334155' }}>{f.name}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </>
-                                ) : (
-                                    <>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                            <strong style={{ fontSize: '1rem', color: '#0f172a' }}>{g.name}</strong>
-                                            <div style={{ display: 'flex', gap: '8px' }}>
-                                                <button onClick={() => handleEditGroupClick(g)} style={{ background: 'transparent', color: '#94a3b8', border: 'none', cursor: 'pointer' }}><Edit2 size={18} /></button>
-                                                <button onClick={() => handleDeleteGroup(g.id)} style={{ background: 'transparent', color: '#ef4444', border: 'none', cursor: 'pointer' }}><Trash2 size={18} /></button>
+                                    ) : (
+                                        // Normal görünüm
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                            <div style={{ width: '38px', height: '38px', borderRadius: '50%', background: 'linear-gradient(135deg,rgba(233,30,140,0.15),rgba(155,89,182,0.15))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                                <Users size={18} color="#E91E8C" />
                                             </div>
+                                            <div style={{ flex: 1 }}>
+                                                <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: 'var(--text-dark)' }}>{g.name}</p>
+                                                <p style={{ margin: 0, fontSize: '0.75rem', color: 'var(--text-light)' }}>{g.members?.length || 0} üye</p>
+                                            </div>
+                                            <button onClick={() => { setEditingGroup(g.id); setEditGroupName(g.name); const m = {}; g.members?.forEach(id => { m[id] = true; }); setEditGroupMembers(m); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', color: 'var(--text-light)' }}>
+                                                <Edit2 size={16} />
+                                            </button>
+                                            <button onClick={() => handleDeleteGroup(g.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '6px', color: '#E27A7A' }}>
+                                                <Trash2 size={16} />
+                                            </button>
                                         </div>
-                                        <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                                            {g.members.length} Üye
-                                        </div>
-                                    </>
-                                )}
+                                    )}
+                                </Card>
+                            ))}
+                        </div>
+                    )}
+                </Section>
+            </div>
 
-                            </div>
-                        ))}
+            {/* ── Davet Modal ───────────────────────────────────── */}
+            {inviteModal && (
+                <div style={{ position: 'absolute', inset: 0, background: 'rgba(45,27,71,0.5)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'flex-end', zIndex: 200 }}>
+                    <div style={{ width: '100%', background: '#fff', borderRadius: '28px 28px 0 0', padding: '28px 24px 40px' }}>
+                        <div style={{ width: '40px', height: '4px', borderRadius: '2px', background: '#f0d4e8', margin: '0 auto 20px' }} />
+                        <h3 style={{ margin: '0 0 6px', fontWeight: '800', fontSize: '1.1rem', color: 'var(--text-dark)' }}>Uygulama Bulunamadı</h3>
+                        <p style={{ margin: '0 0 20px', color: 'var(--text-light)', fontSize: '0.875rem' }}>
+                            {inviteModal.name ? `${inviteModal.name} henüz` : 'Bu kişi henüz'} Yakıştır'da değil. Hemen davet et, aramıza katılsın!
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            <a href={`https://wa.me/${inviteModal.phone.replace('+', '')}?text=${encodeURIComponent(`Selam! Sana harika bir uygulama önermek istiyorum. Seninle Yakıştır'da buluşalım, kombinlerimizi oylayalım! Hemen indir: ${APP_INVITE_URL}`)}`}
+                                target="_blank" rel="noreferrer"
+                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '14px', borderRadius: '14px', background: '#25D366', color: '#fff', fontWeight: '700', textDecoration: 'none', fontSize: '0.9rem' }}>
+                                💬 WhatsApp ile Davet Gönder
+                            </a>
+                            <a href={`sms:${inviteModal.phone}?body=${encodeURIComponent(`Selam! Seninle Yakıştır'da buluşalım, kombinlerimizi oylayalım! Hemen indir: ${APP_INVITE_URL}`)}`}
+                                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '14px', borderRadius: '14px', background: 'linear-gradient(135deg,#E91E8C,#FF6BB5)', color: '#fff', fontWeight: '700', textDecoration: 'none', fontSize: '0.9rem', boxShadow: '0 4px 14px rgba(233,30,140,0.3)' }}>
+                                📱 SMS ile Davet Gönder
+                            </a>
+                            <button onClick={() => setInviteModal(null)} style={{ padding: '14px', borderRadius: '14px', border: '1.5px solid rgba(233,30,140,0.2)', background: 'transparent', color: 'var(--text-light)', fontWeight: '700', fontSize: '0.9rem', cursor: 'pointer' }}>
+                                Vazgeç
+                            </button>
+                        </div>
                     </div>
-                )}
-            </main>
+                </div>
+            )}
         </div>
     );
 };

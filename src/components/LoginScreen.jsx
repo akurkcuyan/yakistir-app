@@ -16,16 +16,21 @@ const LoginScreen = ({ language, translations }) => {
     const [useEmailAuth, setUseEmailAuth] = useState(false);
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [phone, setPhone] = useState('');
     const [errorMsg, setErrorMsg] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
 
-    const saveUserToDB = async (user) => {
+    const saveUserToDB = async (user, extraPhone = '') => {
         try {
-            await setDoc(doc(db, 'users', user.uid), {
+            const data = {
                 email: user.email,
                 displayName: user.displayName || user.email.split('@')[0],
                 createdAt: serverTimestamp()
-            }, { merge: true });
+            };
+            // Telefon numarasını normalize ederek kaydet (boşluk/tire temizle)
+            const cleanPhone = extraPhone.replace(/[\s\-().]/g, '');
+            if (cleanPhone) data.phone = cleanPhone;
+            await setDoc(doc(db, 'users', user.uid), data, { merge: true });
         } catch (e) {
             console.error("Error saving user to DB:", e);
         }
@@ -38,7 +43,7 @@ const LoginScreen = ({ language, translations }) => {
         try {
             if (isSignup) {
                 const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-                await saveUserToDB(userCredential.user);
+                await saveUserToDB(userCredential.user, phone);
             } else {
                 await signInWithEmailAndPassword(auth, email, password);
             }
@@ -127,11 +132,20 @@ const LoginScreen = ({ language, translations }) => {
                             required
                             minLength="6"
                         />
+                        {isSignup && (
+                            <input
+                                type="tel"
+                                placeholder="Telefon numarası (opsiyonel)"
+                                style={{ padding: '16px', borderRadius: '18px', border: '1px solid #ddd', outline: 'none', fontFamily: 'inherit' }}
+                                value={phone}
+                                onChange={(e) => setPhone(e.target.value)}
+                            />
+                        )}
                         {!isSignup && (
                             <div style={{ textAlign: 'right', marginTop: '-10px', marginBottom: '5px' }}>
                                 <span
                                     onClick={handleResetPassword}
-                                    style={{ fontSize: '0.8rem', color: '#80e619', cursor: 'pointer', fontWeight: 'bold' }}
+                                    style={{ fontSize: '0.8rem', color: '#E91E8C', cursor: 'pointer', fontWeight: 'bold' }}
                                 >
                                     {t.forgotPassword}
                                 </span>

@@ -107,9 +107,9 @@ const CaptureScreen = ({ onNavigate, language, translations }) => {
                         {/* Circular camera button */}
                         <button
                             onClick={() => fileInputRef.current.click()}
-                            style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(128,230,25,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '4px solid #fff', boxShadow: '0 8px 25px rgba(0,0,0,0.3)', cursor: 'pointer', zIndex: 10 }}
+                            style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(233, 30, 140, 0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '4px solid #fff', boxShadow: '0 8px 25px rgba(233, 30, 140, 0.3)', cursor: 'pointer', zIndex: 10 }}
                         >
-                            <Camera size={40} color="#0f172a" />
+                            <Camera size={40} color="#fff" />
                         </button>
 
                         <div className="stitch-comment-box">
