@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { db, auth } from '../firebase';
 import {
     collection, query, orderBy, limit, onSnapshot,
-    doc, updateDoc, arrayUnion, setDoc, serverTimestamp, where
+    doc, updateDoc, arrayUnion, setDoc, serverTimestamp, where, getDoc
 } from 'firebase/firestore';
 import { UserPlus, Bookmark, Send } from 'lucide-react';
 
@@ -12,6 +12,7 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
     const [isLoading, setIsLoading] = useState(true);
     const [commentTexts, setCommentTexts] = useState({});
     const [savedLooks, setSavedLooks] = useState({});
+    const [currentUserProfile, setCurrentUserProfile] = useState(null);
 
     useEffect(() => {
         if (!user) return; // user prop henüz gelmemişse bekle
@@ -47,6 +48,14 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
             setIsLoading(false);
         });
 
+        const fetchUserProfile = async () => {
+            const userDoc = await getDoc(doc(db, 'users', user.uid));
+            if (userDoc.exists()) {
+                setCurrentUserProfile(userDoc.data());
+            }
+        };
+        fetchUserProfile();
+
         return () => {
             unsubscribeFriends();
             if (unsubscribeLooks) unsubscribeLooks();
@@ -81,10 +90,10 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
         if (!text?.trim()) return;
 
         const newComment = {
-            author: auth.currentUser?.displayName || 'Misafir',
+            author: currentUserProfile?.username ? `@${currentUserProfile.username}` : (auth.currentUser?.displayName || 'Misafir'),
             text: text.trim(),
             color: '#E91E8C',
-            avatar: auth.currentUser?.displayName?.[0]?.toUpperCase() || 'M',
+            avatar: (currentUserProfile?.username || auth.currentUser?.displayName || 'M')[0].toUpperCase(),
             timestamp: new Date().toISOString()
         };
 
@@ -152,7 +161,7 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
                 padding: '14px 20px',
                 display: 'flex', alignItems: 'center', justifyContent: 'center'
             }}>
-                <h1 style={{ fontSize: '1.3rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0 }}>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
                     Akış
                 </h1>
             </header>
@@ -176,15 +185,20 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
                         }}>
                             {/* ── Instagram tarzı post header ── */}
                             <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '10px', borderBottom: '1px solid rgba(233,30,140,0.06)' }}>
-                                {/* Stories-tarzı gradient avatar halkası */}
                                 <div style={{ padding: '2px', borderRadius: '50%', background: 'linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888)' }}>
-                                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #FFE4F0, #E91E8C)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff', fontWeight: '700', fontSize: '0.85rem', color: '#fff' }}>
-                                        {look.authorName?.[0]?.toUpperCase() || look.groupRequested?.[0]?.toUpperCase() || '👤'}
+                                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'linear-gradient(135deg, #FFE4F0, #E91E8C)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff', overflow: 'hidden' }}>
+                                        {look.authorPhotoURL ? (
+                                            <img src={look.authorPhotoURL} alt="User" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                        ) : (
+                                            <span style={{ fontWeight: '700', fontSize: '0.85rem', color: '#fff' }}>
+                                                {(look.authorUsername || look.authorName || 'K')[0].toUpperCase()}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                                 <div style={{ flex: 1 }}>
                                     <p style={{ margin: 0, fontWeight: '700', fontSize: '0.875rem', color: 'var(--text-dark)' }}>
-                                        {look.authorName || 'kullanici'}
+                                        {look.authorUsername ? `@${look.authorUsername}` : (look.authorName || 'kullanici')}
                                     </p>
                                     {look.groupRequested && (
                                         <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-light)' }}>{look.groupRequested}</p>
@@ -311,9 +325,14 @@ const VotingFeedScreen = ({ onNavigate, language, translations, user }) => {
                                             width: '28px', height: '28px', borderRadius: '50%', flexShrink: 0,
                                             background: 'linear-gradient(135deg, #E91E8C, #9B59B6)',
                                             display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                            fontSize: '0.7rem', fontWeight: '700', color: '#fff'
+                                            fontSize: '0.7rem', fontWeight: '700', color: '#fff',
+                                            overflow: 'hidden'
                                         }}>
-                                            {auth.currentUser?.displayName?.[0]?.toUpperCase() || 'M'}
+                                            {currentUserProfile?.photoURL ? (
+                                                <img src={currentUserProfile.photoURL} alt="Me" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                            ) : (
+                                                (currentUserProfile?.username || auth.currentUser?.displayName || 'M')[0].toUpperCase()
+                                            )}
                                         </div>
                                         <input
                                             type="text"

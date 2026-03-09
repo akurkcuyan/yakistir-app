@@ -23,11 +23,19 @@ const WishlistScreen = ({ language, translations }) => {
     };
 
     return (
-        <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen relative flex h-auto w-full max-w-md mx-auto flex-col overflow-x-hidden shadow-2xl">
-            <header className="sticky top-0 z-50 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10 flex items-center p-4 justify-between min-h-[64px]">
-                <div style={{ width: 40 }} className="flex size-10 items-center justify-center"></div>
-                <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center capitalize">{translations[language]?.nav?.wishlist || "İstek Listesi"}</h1>
-                <div style={{ width: 40 }} className="flex w-10"></div>
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
+                    {translations[language]?.nav?.wishlist || "İstek Listesi"}
+                </h1>
             </header>
 
             <main className="flex-1 overflow-y-auto p-4 flex flex-col pb-32 h-full">
@@ -42,17 +50,21 @@ const WishlistScreen = ({ language, translations }) => {
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', padding: '16px 0' }}>
                         {wishlistItems.map((item) => (
-                            <div key={item.id} style={{ background: '#fff', borderRadius: '20px', overflow: 'hidden', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+                            <div key={item.id} style={{ background: '#fff', borderRadius: '24px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(233,30,140,0.08)', border: '1px solid rgba(233,30,140,0.08)', position: 'relative', display: 'flex', flexDirection: 'column' }}>
                                 <div style={{ position: 'relative', height: '180px' }}>
                                     <img src={item.imageUrl} alt="wishlist-item" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    <button onClick={() => handleRemove(item.id)} style={{ position: 'absolute', top: '8px', right: '8px', width: '32px', height: '32px', borderRadius: '50%', background: 'rgba(255,255,255,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer', boxShadow: '0 2px 5px rgba(0,0,0,0.1)' }}>
-                                        <Trash2 size={16} color="#ef4444" />
+                                    <button onClick={() => handleRemove(item.id)} style={{ position: 'absolute', top: '10px', right: '10px', width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', cursor: 'pointer', boxShadow: '0 4px 10px rgba(0,0,0,0.1)', color: '#ef4444' }}>
+                                        <Trash2 size={18} />
                                     </button>
                                 </div>
-                                <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-                                    <p style={{ fontSize: '0.85rem', color: '#0f172a', fontWeight: '600', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{item.caption || "Harika bir görünüm!"}</p>
-                                    <button style={{ marginTop: 'auto', background: 'linear-gradient(135deg, #E91E8C, #FF6BB5)', color: '#fff', border: 'none', padding: '10px', borderRadius: '12px', fontWeight: '700', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', boxShadow: '0 4px 12px rgba(233, 30, 140, 0.25)' }}>
-                                        <ShoppingBag size={14} />
+                                <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', flex: 1 }}>
+                                    <p style={{ fontSize: '0.85rem', color: 'var(--text-dark)', fontWeight: '700', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: '1.4' }}>{item.caption || "Harika bir görünüm!"}</p>
+                                    <button style={{
+                                        marginTop: 'auto', background: 'linear-gradient(135deg, #E91E8C, #FF6BB5)', color: '#fff', border: 'none', padding: '12px', borderRadius: '14px',
+                                        fontWeight: '800', fontSize: '0.8rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer',
+                                        boxShadow: '0 6px 15px rgba(233, 30, 140, 0.25)', transition: 'transform 0.2s'
+                                    }}>
+                                        <ShoppingBag size={16} />
                                         {t.buyNow || "Satın Al"}
                                     </button>
                                 </div>

@@ -39,75 +39,87 @@ const DashboardScreen = ({ onNavigate, language, translations }) => {
     const passPercent = totalVotes === 0 ? 0 : Math.round(((look.votes?.pass || 0) / totalVotes) * 100);
 
     return (
-        <div className="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 flex-1 flex flex-col font-display w-full h-full relative overflow-hidden">
-            <header className="sticky top-0 z-10 bg-background-light/80 dark:bg-background-dark/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center justify-between p-4">
-                    <button className="flex items-center justify-center size-10 rounded-full hover:bg-primary/10 transition-colors opacity-0 pointer-events-none">
-                        <span className="material-symbols-outlined">arrow_back</span>
-                    </button>
-                    <h1 className="text-lg font-bold tracking-tight">{translations[language]?.nav?.verdict || "Sonuçlar"}</h1>
-                    <button onClick={() => auth.signOut()} className="flex items-center justify-center size-10 rounded-full hover:bg-primary/10 transition-colors text-red-500">
-                        <span className="material-symbols-outlined">logout</span>
-                    </button>
-                </div>
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
+                    {translations[language]?.nav?.verdict || "Sonuçlar"}
+                </h1>
             </header>
 
             <main className="flex-1 overflow-y-auto pb-48 w-full max-w-md mx-auto">
                 <section className="p-6 text-center">
-                    <h4 className="text-primary text-xs font-bold uppercase tracking-widest mb-2">Özet Sonuçlar</h4>
-                    <h2 className="text-3xl font-bold mb-6">Karar: %{lovePercent} Evet!</h2>
-                    <div className="max-w-md mx-auto bg-white dark:bg-slate-900 p-6 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-800">
-                        <div className="flex justify-between items-end mb-2">
-                            <span className="text-sm font-semibold text-slate-500">Genel Onay</span>
-                            <span className="text-2xl font-bold text-primary">%{lovePercent}</span>
+                    <h4 style={{ color: '#E91E8C', fontSize: '0.75rem', fontWeight: '800', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '8px' }}>Özet Sonuçlar</h4>
+                    <h2 style={{ fontSize: '1.8rem', fontWeight: '800', color: 'var(--text-dark)', marginBottom: '24px' }}>Karar: %{lovePercent} Evet!</h2>
+
+                    <div style={{ background: '#fff', padding: '24px', borderRadius: '24px', boxShadow: '0 4px 20px rgba(233,30,140,0.08)', border: '1px solid rgba(233,30,140,0.08)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'between', alignItems: 'flex-end', marginBottom: '8px' }}>
+                            <span style={{ fontSize: '0.85rem', fontWeight: '700', color: 'var(--text-light)' }}>Genel Onay</span>
+                            <span style={{ fontSize: '1.5rem', fontWeight: '800', color: '#E91E8C', marginLeft: 'auto' }}>%{lovePercent}</span>
                         </div>
-                        <div className="w-full bg-primary/20 h-3 rounded-full overflow-hidden">
-                            <div className="bg-primary h-full rounded-full" style={{ width: `${lovePercent}%` }}></div>
+                        <div style={{ width: '100%', height: '10px', background: 'rgba(233,30,140,0.1)', borderRadius: '10px', overflow: 'hidden' }}>
+                            <div style={{ width: `${lovePercent}%`, height: '100%', background: 'linear-gradient(90deg, #E91E8C, #FF6BB5)', borderRadius: '10px' }}></div>
                         </div>
-                        <p className="mt-4 text-sm text-slate-500 italic">"Bu görünüm yakın çevren arasında tam bir hit oldu."</p>
+                        <p style={{ marginTop: '16px', fontSize: '0.85rem', color: 'var(--text-light)', fontStyle: 'italic' }}>"Bu görünüm yakın çevren arasında tam bir hit oldu."</p>
                     </div>
                 </section>
 
                 <section className="px-6 py-4 grid grid-cols-2 gap-4">
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <p className="text-xs text-slate-500 font-medium uppercase">Bayıldım</p>
-                        <p className="text-2xl font-bold">{look.votes?.love || 0}</p>
+                    <div style={{ background: '#fff', padding: '16px', borderRadius: '20px', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 4px 15px rgba(233,30,140,0.04)' }}>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-light)', fontWeight: '700', textTransform: 'uppercase' }}>Bayıldım</p>
+                        <p style={{ fontSize: '1.5rem', fontWeight: '800', color: 'var(--text-dark)' }}>{look.votes?.love || 0}</p>
                     </div>
-                    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-                        <p className="text-xs text-slate-500 font-medium uppercase">Geç</p>
-                        <p className="text-2xl font-bold">{look.votes?.pass || 0}</p>
+                    <div style={{ background: '#fff', padding: '16px', borderRadius: '20px', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 4px 15px rgba(233,30,140,0.04)' }}>
+                        <p style={{ fontSize: '0.7rem', color: 'var(--text-light)', fontWeight: '700', textTransform: 'uppercase' }}>Geç</p>
+                        <p style={{ fontSize: '1.5rem', fontWeight: '800', color: 'var(--text-dark)' }}>{look.votes?.pass || 0}</p>
                     </div>
                 </section>
 
                 <section className="px-6 py-4">
-                    <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-4">En İyi Yorumlar</h3>
-                    <div className="space-y-3">
+                    <h3 style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--text-dark)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ width: '4px', height: '16px', background: '#E91E8C', borderRadius: '4px' }}></span>
+                        En İyi Yorumlar
+                    </h3>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {look.comments && look.comments.length > 0 ? (
                             look.comments.map((c, index) => (
-                                <div key={index} className="flex gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
-                                    <div className="size-10 rounded-full bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center font-bold" style={{ backgroundColor: c.color }}>
+                                <div key={index} style={{ display: 'flex', gap: '12px', background: '#fff', padding: '12px', borderRadius: '18px', boxShadow: '0 4px 15px rgba(233,30,140,0.04)', border: '1px solid rgba(233,30,140,0.06)' }}>
+                                    <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: c.color || '#E91E8C', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: '700', fontSize: '0.8rem' }}>
                                         {c.avatar}
                                     </div>
-                                    <div>
-                                        <p className="text-sm font-bold">{c.author}</p>
-                                        <p className="text-sm text-slate-600 dark:text-slate-400">"{c.text}"</p>
+                                    <div style={{ flex: 1 }}>
+                                        <p style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-dark)' }}>{c.author}</p>
+                                        <p style={{ fontSize: '0.85rem', color: 'var(--text-dark)', lineHeight: '1.4' }}>"{c.text}"</p>
                                     </div>
                                 </div>
                             ))
                         ) : (
-                            <p className="text-center text-slate-500 text-sm py-4">Henüz yorum yok.</p>
+                            <p style={{ textAlign: 'center', color: 'var(--text-light)', fontSize: '0.85rem', padding: '20px' }}>Henüz yorum yok.</p>
                         )}
                     </div>
                 </section>
             </main>
 
-            <div className="absolute bottom-[90px] left-0 w-full p-4 bg-gradient-to-t from-background-light dark:from-background-dark via-background-light dark:via-background-dark to-transparent z-10 pointer-events-none">
-                <div className="max-w-md mx-auto flex flex-col gap-3 pointer-events-auto px-2">
-                    <button onClick={handleSaveToWishlist} className="w-full bg-primary text-black font-bold py-4 rounded-xl shadow-lg shadow-primary/20 hover:opacity-90 transition-all flex items-center justify-center gap-2">
-                        <span className="material-symbols-outlined font-bold">bookmark</span>
-                        {t.save || "İSTEK LİSTESİNE EKLE"}
-                    </button>
-                </div>
+            <div style={{ position: 'fixed', bottom: '100px', left: 0, right: 0, padding: '0 20px', zIndex: 10 }}>
+                <button
+                    onClick={handleSaveToWishlist}
+                    style={{
+                        width: '100%', height: '56px', background: 'linear-gradient(135deg, #E91E8C, #FF6BB5)',
+                        color: '#fff', fontWeight: '800', borderRadius: '18px', border: 'none',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                        boxShadow: '0 8px 25px rgba(233,30,140,0.3)', cursor: 'pointer', fontSize: '0.95rem'
+                    }}
+                >
+                    <span className="material-symbols-outlined" style={{ fontSize: '20px' }}>bookmark</span>
+                    {t.save || "İSTEK LİSTESİNE EKLE"}
+                </button>
             </div>
         </div>
     );

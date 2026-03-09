@@ -10,6 +10,7 @@ const ProfileScreen = ({ language, translations }) => {
 
     // User profile state
     const [displayName, setDisplayName] = useState(auth.currentUser?.displayName || '');
+    const [username, setUsername] = useState('');
     const [email, setEmail] = useState(auth.currentUser?.email || '');
     const [photoURL, setPhotoURL] = useState(auth.currentUser?.photoURL || '');
     const [password, setPassword] = useState('');
@@ -67,8 +68,9 @@ const ProfileScreen = ({ language, translations }) => {
             try {
                 const docRef = doc(db, 'users', auth.currentUser.uid);
                 const docSnap = await getDoc(docRef);
-                if (docSnap.exists() && docSnap.data().photoURL) {
-                    setPhotoURL(docSnap.data().photoURL);
+                if (docSnap.exists()) {
+                    if (docSnap.data().photoURL) setPhotoURL(docSnap.data().photoURL);
+                    if (docSnap.data().username) setUsername(docSnap.data().username);
                 }
             } catch (error) {
                 console.error("Error fetching profile photo:", error);
@@ -83,32 +85,39 @@ const ProfileScreen = ({ language, translations }) => {
         if (!auth.currentUser) return;
         setIsSaving(true);
         try {
-            // Update Auth Profile (without photoURL to avoid limits)
-            await updateProfile(auth.currentUser, {
-                displayName: displayName
-            });
-
-            // Save photoURL in Firestore to avoid 'photoURL too long' error
+            // 1. Önce Firestore'daki verileri güncelleyelim (Kullanıcı adı ve Fotoğraf)
+            // Bu kısım "re-authentication" gerektirmez, hemen başarılı olur.
             await setDoc(doc(db, 'users', auth.currentUser.uid), {
-                photoURL: photoURL
+                photoURL: photoURL,
+                username: username
             }, { merge: true });
 
-            // Update Email
-            if (email !== auth.currentUser.email) {
-                await updateEmail(auth.currentUser, email);
+            // 2. Auth Profile Güncellemesi (Ad Soyad)
+            if (displayName !== auth.currentUser.displayName) {
+                await updateProfile(auth.currentUser, {
+                    displayName: displayName
+                });
             }
 
-            // Update Password
+            // 3. E-Posta Güncellemesi (Sadece gerçekten değiştiyse)
+            const currentEmail = auth.currentUser.email?.toLowerCase().trim();
+            const newEmail = email.toLowerCase().trim();
+
+            if (newEmail !== currentEmail && newEmail !== '') {
+                await updateEmail(auth.currentUser, newEmail);
+            }
+
+            // 4. Şifre Güncellemesi
             if (password.trim() !== '') {
                 await updatePassword(auth.currentUser, password);
-                setPassword(''); // clear after success
+                setPassword(''); // Başarılıysa alanı temizle
             }
 
             alert("Profil başarıyla güncellendi!");
         } catch (error) {
             console.error("Error updating profile:", error);
             if (error.code === 'auth/requires-recent-login') {
-                alert("E-posta adresini değiştirmek için lütfen çıkış yapıp tekrar giriş yapın.");
+                alert("E-posta veya şifre değişikliği için güvenlik nedeniyle lütfen çıkış yapıp tekrar giriş yaptıktan sonra deneyin. (Kullanıcı adınız kaydedilmiş olabilir)");
             } else {
                 alert("Profil güncellenirken bir hata oluştu: " + error.message);
             }
@@ -146,11 +155,19 @@ const ProfileScreen = ({ language, translations }) => {
     };
 
     return (
-        <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 h-full relative flex w-full max-w-md mx-auto flex-col overflow-x-hidden shadow-2xl">
-            <header className="sticky top-0 z-50 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10 flex items-center p-4 justify-between min-h-[64px]">
-                <div style={{ width: 40 }} className="flex size-10 items-center justify-center"></div>
-                <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center capitalize">{translations[language]?.nav?.profile || "Profilim"}</h1>
-                <div style={{ width: 40 }} className="flex w-10"></div>
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
+                    {translations[language]?.nav?.profile || "Profilim"}
+                </h1>
             </header>
 
             <main className="flex-1 overflow-y-auto p-4 space-y-8 pb-40">
@@ -161,14 +178,14 @@ const ProfileScreen = ({ language, translations }) => {
                     {isLoading ? (
                         <p className="text-center text-slate-500 my-8">Yükleniyor...</p>
                     ) : myLooks.length === 0 ? (
-                        <div className="bg-white dark:bg-slate-800/50 p-8 rounded-3xl text-center border border-primary/10 shadow-lg" style={{ background: 'rgba(255, 255, 255, 0.6)' }}>
+                        <div style={{ background: '#fff', padding: '32px', borderRadius: '24px', textAlign: 'center', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 4px 20px rgba(233,30,140,0.08)' }}>
                             <Camera size={48} className="mx-auto mb-4" style={{ color: '#E91E8C', opacity: 0.4 }} />
-                            <p className="text-slate-500" style={{ color: '#9B7BB0' }}>Henüz hiçbir görünüm paylaşmadınız.</p>
+                            <p style={{ color: 'var(--text-light)', fontSize: '0.9rem' }}>Henüz hiçbir görünüm paylaşmadınız.</p>
                         </div>
                     ) : (
                         <div className="space-y-6">
                             {myLooks.map(look => (
-                                <div key={look.id} className="bg-white dark:bg-slate-800/50 rounded-2xl overflow-hidden shadow-lg border border-primary/10 flex flex-col">
+                                <div key={look.id} style={{ background: '#fff', borderRadius: '20px', overflow: 'hidden', boxShadow: '0 4px 20px rgba(233,30,140,0.08)', border: '1px solid rgba(233,30,140,0.08)', display: 'flex', flexDirection: 'column' }}>
                                     <div className="flex">
                                         <div className="w-1/3 aspect-[3/4] bg-cover bg-center" style={{ backgroundImage: `url(${look.imageUrl})` }}></div>
                                         <div className="w-2/3 p-4 flex flex-col gap-2 relative">
@@ -213,21 +230,21 @@ const ProfileScreen = ({ language, translations }) => {
                 <hr className="border-t border-slate-200 dark:border-slate-800" />
 
                 {/* Profile Editor */}
-                <section className="bg-white dark:bg-slate-800/50 p-6 rounded-3xl shadow-xl border border-primary/10">
-                    <h2 className="text-xl font-bold mb-6 text-center">Bilgilerim</h2>
+                <section style={{ background: '#fff', padding: '24px', borderRadius: '24px', boxShadow: '0 4px 20px rgba(233,30,140,0.08)', border: '1px solid rgba(233,30,140,0.08)' }}>
+                    <h2 className="text-xl font-bold mb-6 text-center" style={{ color: 'var(--text-dark)' }}>Bilgilerim</h2>
 
                     <div className="flex flex-col items-center mb-6 relative">
-                        <div onClick={() => fileInputRef.current?.click()} className="relative size-24 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mb-4 border-4 border-primary/20 flex items-center justify-center cursor-pointer hover:opacity-80 transition-opacity">
+                        <div onClick={() => fileInputRef.current?.click()} style={{ position: 'relative', width: '96px', height: '96px', borderRadius: '50%', background: 'rgba(233,30,140,0.05)', overflow: 'hidden', marginBottom: '16px', border: '3px solid #fff', boxShadow: '0 4px 15px rgba(233,30,140,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
                             {photoURL ? (
                                 <img src={photoURL} alt="Profile" className="w-full h-full object-cover" />
                             ) : (
-                                <User size={40} className="text-slate-400" />
+                                <User size={40} style={{ color: '#C9A8D9' }} />
                             )}
-                            <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
+                            <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
                                 <Camera size={24} className="text-white" />
                             </div>
                         </div>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">Resmi değiştirmek için tıkla</p>
+                        <p style={{ fontSize: '0.75rem', color: 'var(--text-light)' }}>Resmi değiştirmek için tıkla</p>
                         <input
                             type="file"
                             accept="image/*"
@@ -239,32 +256,45 @@ const ProfileScreen = ({ language, translations }) => {
 
                     <div className="space-y-4">
                         <div>
-                            <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">Ad Soyad</label>
+                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Ad Soyad</label>
                             <input
                                 type="text"
                                 value={displayName}
                                 onChange={(e) => setDisplayName(e.target.value)}
-                                className="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 border-none focus:ring-2 focus:ring-primary outline-none"
+                                style={{ width: '100%', height: '48px', padding: '0 16px', borderRadius: '14px', background: 'rgba(233,30,140,0.04)', border: 'none', outline: 'none', color: 'var(--text-dark)', fontSize: '0.9rem' }}
                                 placeholder="Adınız"
                             />
                         </div>
                         <div>
-                            <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">E-Posta</label>
+                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Kullanıcı Adı</label>
+                            <div className="relative">
+                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-primary font-bold">@</span>
+                                <input
+                                    type="text"
+                                    value={username}
+                                    onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s/g, ''))}
+                                    style={{ width: '100%', height: '48px', padding: '0 16px 0 32px', borderRadius: '14px', background: 'rgba(233,30,140,0.04)', border: 'none', outline: 'none', color: 'var(--text-dark)', fontSize: '0.9rem' }}
+                                    placeholder="kullanici_adi"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>E-Posta</label>
                             <input
                                 type="email"
                                 value={email}
                                 onChange={(e) => setEmail(e.target.value)}
-                                className="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 border-none focus:ring-2 focus:ring-primary outline-none"
+                                style={{ width: '100%', height: '48px', padding: '0 16px', borderRadius: '14px', background: 'rgba(233,30,140,0.04)', border: 'none', outline: 'none', color: 'var(--text-dark)', fontSize: '0.9rem' }}
                                 placeholder="E-Posta Adresiniz"
                             />
                         </div>
                         <div>
-                            <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 mb-1">Yeni Şifre</label>
+                            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-light)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Yeni Şifre</label>
                             <input
                                 type="password"
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full h-12 px-4 rounded-xl bg-slate-100 dark:bg-slate-900 border-none focus:ring-2 focus:ring-primary outline-none"
+                                style={{ width: '100%', height: '48px', padding: '0 16px', borderRadius: '14px', background: 'rgba(233,30,140,0.04)', border: 'none', outline: 'none', color: 'var(--text-dark)', fontSize: '0.9rem' }}
                                 placeholder="(Değiştirmek istemiyorsanız boş bırakın)"
                             />
                         </div>
@@ -272,16 +302,20 @@ const ProfileScreen = ({ language, translations }) => {
                         <button
                             disabled={isSaving}
                             onClick={handleSaveProfile}
-                            className="w-full h-12 mt-4 font-bold rounded-xl flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-white"
-                            style={{ background: isSaving ? '#ccc' : 'linear-gradient(135deg, #E91E8C, #FF6BB5)', boxShadow: '0 4px 14px rgba(233,30,140,0.3)' }}
+                            style={{
+                                width: '100%', height: '52px', marginTop: '16px', fontWeight: '700', borderRadius: '16px',
+                                background: isSaving ? '#ccc' : 'linear-gradient(135deg, #E91E8C, #FF6BB5)',
+                                color: '#fff', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                                boxShadow: isSaving ? 'none' : '0 6px 20px rgba(233,30,140,0.3)', transition: 'all 0.2s'
+                            }}
                         >
                             <Save size={20} />
                             {isSaving ? "Kaydediliyor..." : "Kaydet"}
                         </button>
                     </div>
 
-                    <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-700">
-                        <button onClick={() => auth.signOut()} className="w-full h-12 bg-transparent text-red-500 font-bold rounded-xl border-2 border-red-500/20 flex items-center justify-center gap-2 hover:bg-red-500/10 transition-colors">
+                    <div style={{ marginTop: '32px', paddingTop: '24px', borderTop: '1px solid rgba(233,30,140,0.1)' }}>
+                        <button onClick={() => auth.signOut()} style={{ width: '100%', height: '52px', background: '#2D1B47', color: '#fff', fontWeight: '700', borderRadius: '16px', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer' }}>
                             <LogOutIcon size={20} />
                             Çıkış Yap
                         </button>

@@ -76,23 +76,32 @@ function App() {
 
             <div className="app-navigation">
                 <button onClick={() => navigateTo('voting')} className={currentScreen === 'voting' ? 'active' : ''}>
-                    <LayoutList size={24} />
+                    <LayoutList size={20} />
                     <span>{translations[language].nav.feed}</span>
                 </button>
                 <button onClick={() => navigateTo('friends')} className={currentScreen === 'friends' ? 'active' : ''}>
-                    <UserPlus size={24} />
+                    <UserPlus size={20} />
                     <span>{translations[language].nav.addFriend}</span>
                 </button>
                 <button onClick={() => navigateTo('capture')} className={currentScreen === 'capture' ? 'active' : ''}>
-                    <Camera size={24} />
-                    <span>{translations[language].nav.share}</span>
+                    <div style={{
+                        width: '44px', height: '44px', borderRadius: '50%',
+                        background: currentScreen === 'capture' ? '#fff' : 'linear-gradient(135deg, #E91E8C, #FF6BB5)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        marginTop: '-15px', boxShadow: '0 4px 15px rgba(233,30,140,0.3)',
+                        color: currentScreen === 'capture' ? '#E91E8C' : '#fff',
+                        transition: 'all 0.3s'
+                    }}>
+                        <Camera size={24} />
+                    </div>
+                    <span style={{ marginTop: '2px' }}>{translations[language].nav.share}</span>
                 </button>
                 <button onClick={() => setCurrentScreen('wishlist')} className={currentScreen === 'wishlist' ? 'active' : ''}>
-                    <Heart size={24} />
+                    <Heart size={20} />
                     <span>{translations[language].nav.wishlist}</span>
                 </button>
                 <button onClick={() => setCurrentScreen('profile')} className={currentScreen === 'profile' ? 'active' : ''}>
-                    <User size={24} />
+                    <User size={20} />
                     <span>{translations[language].nav.profile}</span>
                 </button>
             </div>

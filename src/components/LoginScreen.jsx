@@ -25,6 +25,7 @@ const LoginScreen = ({ language, translations }) => {
             const data = {
                 email: user.email,
                 displayName: user.displayName || user.email.split('@')[0],
+                username: user.displayName ? user.displayName.toLowerCase().replace(/\s/g, '') : user.email.split('@')[0],
                 createdAt: serverTimestamp()
             };
             // Telefon numarasını normalize ederek kaydet (boşluk/tire temizle)
@@ -102,64 +103,71 @@ const LoginScreen = ({ language, translations }) => {
                 {successMsg && <p style={{ color: 'var(--success)', fontSize: '0.85rem', textAlign: 'center', marginBottom: '10px' }}>{successMsg}</p>}
 
                 {!useEmailAuth ? (
-                    <div className="auth-actions">
-                        <button className="btn-social google" onClick={handleGoogleAuth}>
-                            <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" alt="Google" width="20" />
+                    <div className="auth-actions" style={{ gap: '16px' }}>
+                        <button className="btn-social google" onClick={handleGoogleAuth} style={{ height: '56px', borderRadius: '18px', boxShadow: '0 4px 15px rgba(0,0,0,0.05)', border: '1px solid rgba(0,0,0,0.03)' }}>
+                            <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" alt="Google" width="22" />
                             {t.google}
                         </button>
 
-                        <button className="btn-social email" onClick={() => setUseEmailAuth(true)}>
-                            <Mail size={20} />
+                        <button className="btn-social email" onClick={() => setUseEmailAuth(true)} style={{ height: '56px', borderRadius: '18px', background: 'linear-gradient(135deg, #E91E8C, #FF6BB5)', color: '#fff', border: 'none', boxShadow: '0 8px 25px rgba(233,30,140,0.3)' }}>
+                            <Mail size={22} />
                             {t.email}
                         </button>
                     </div>
                 ) : (
-                    <form className="auth-actions" onSubmit={handleEmailAuth}>
-                        <input
-                            type="email"
-                            placeholder={t.emailPlaceholder}
-                            style={{ padding: '16px', borderRadius: '18px', border: '1px solid #ddd', outline: 'none', fontFamily: 'inherit' }}
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            required
-                        />
-                        <input
-                            type="password"
-                            placeholder={t.passwordPlaceholder}
-                            style={{ padding: '16px', borderRadius: '18px', border: '1px solid #ddd', outline: 'none', fontFamily: 'inherit' }}
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            required
-                            minLength="6"
-                        />
+                    <form className="auth-actions" onSubmit={handleEmailAuth} style={{ gap: '16px' }}>
+                        <div style={{ position: 'relative' }}>
+                            <Mail size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#C9A8D9' }} />
+                            <input
+                                type="email"
+                                placeholder={t.emailPlaceholder}
+                                style={{ width: '100%', height: '56px', padding: '0 16px 0 48px', borderRadius: '18px', border: '1px solid rgba(233,30,140,0.1)', outline: 'none', fontFamily: 'inherit', background: '#fff', fontSize: '0.95rem' }}
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                required
+                            />
+                        </div>
+                        <div style={{ position: 'relative' }}>
+                            <Lock size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: '#C9A8D9' }} />
+                            <input
+                                type="password"
+                                placeholder={t.passwordPlaceholder}
+                                style={{ width: '100%', height: '56px', padding: '0 16px 0 48px', borderRadius: '18px', border: '1px solid rgba(233,30,140,0.1)', outline: 'none', fontFamily: 'inherit', background: '#fff', fontSize: '0.95rem' }}
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                required
+                                minLength="6"
+                            />
+                        </div>
                         {isSignup && (
                             <input
                                 type="tel"
                                 placeholder="Telefon numarası (opsiyonel)"
-                                style={{ padding: '16px', borderRadius: '18px', border: '1px solid #ddd', outline: 'none', fontFamily: 'inherit' }}
+                                style={{ width: '100%', height: '56px', padding: '0 16px', borderRadius: '18px', border: '1px solid rgba(233,30,140,0.1)', outline: 'none', fontFamily: 'inherit', background: '#fff', fontSize: '0.95rem' }}
                                 value={phone}
                                 onChange={(e) => setPhone(e.target.value)}
                             />
                         )}
                         {!isSignup && (
-                            <div style={{ textAlign: 'right', marginTop: '-10px', marginBottom: '5px' }}>
+                            <div style={{ textAlign: 'right', marginTop: '-4px' }}>
                                 <span
                                     onClick={handleResetPassword}
-                                    style={{ fontSize: '0.8rem', color: '#E91E8C', cursor: 'pointer', fontWeight: 'bold' }}
+                                    style={{ fontSize: '0.82rem', color: '#E91E8C', cursor: 'pointer', fontWeight: '800' }}
                                 >
                                     {t.forgotPassword}
                                 </span>
                             </div>
                         )}
-                        <button type="submit" className="btn-social" style={{ background: 'var(--text-dark)', color: 'white', border: 'none' }}>
+                        <button type="submit" className="btn-social" style={{ height: '56px', borderRadius: '18px', background: 'var(--text-dark)', color: 'white', border: 'none', fontWeight: '800', boxShadow: '0 10px 25px rgba(45,27,71,0.2)' }}>
                             {isSignup ? t.signupBtn : t.loginBtn}
                         </button>
                         <p
                             onClick={() => setIsSignup(!isSignup)}
-                            style={{ fontSize: '0.85rem', color: 'var(--text-light)', cursor: 'pointer', margin: '5px 0' }}
+                            style={{ fontSize: '0.9rem', color: '#E91E8C', cursor: 'pointer', margin: '8px 0', fontWeight: '800' }}
                         >
                             {isSignup ? t.toggleToLogin : t.toggleToSignup}
                         </p>
+                        <button type="button" onClick={() => setUseEmailAuth(false)} style={{ background: 'none', border: 'none', color: 'var(--text-light)', fontSize: '0.85rem', fontWeight: '600', cursor: 'pointer' }}>Geri Dön</button>
                     </form>
                 )}
 

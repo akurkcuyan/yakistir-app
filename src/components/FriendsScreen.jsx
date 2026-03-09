@@ -15,17 +15,17 @@ const PinkBtn = ({ children, onClick, disabled, style = {}, outline = false }) =
         onClick={onClick}
         disabled={disabled}
         style={{
-            background: outline ? 'transparent' : (disabled ? '#f0d4e8' : 'linear-gradient(135deg,#E91E8C,#FF6BB5)'),
+            background: outline ? 'transparent' : (disabled ? '#f0d4e8' : 'linear-gradient(135deg, #E91E8C, #FF6BB5)'),
             color: outline ? '#E91E8C' : '#fff',
             border: outline ? '1.5px solid rgba(233,30,140,0.3)' : 'none',
-            borderRadius: '9999px',
-            fontWeight: '700',
-            fontSize: '0.875rem',
-            padding: '10px 20px',
+            borderRadius: '16px',
+            fontWeight: '800',
+            fontSize: '0.85rem',
+            padding: '12px 24px',
             cursor: disabled ? 'not-allowed' : 'pointer',
-            boxShadow: outline || disabled ? 'none' : '0 4px 12px rgba(233,30,140,0.28)',
+            boxShadow: outline || disabled ? 'none' : '0 6px 18px rgba(233,30,140,0.25)',
             transition: 'all 0.2s',
-            display: 'flex', alignItems: 'center', gap: '6px',
+            display: 'flex', alignItems: 'center', gap: '8px',
             whiteSpace: 'nowrap',
             ...style
         }}
@@ -34,7 +34,7 @@ const PinkBtn = ({ children, onClick, disabled, style = {}, outline = false }) =
     </button>
 );
 
-const Avatar = ({ name = '?', size = 40 }) => {
+const Avatar = ({ name = '?', size = 42 }) => {
     const colors = ['#E91E8C', '#9B59B6', '#FF6BB5', '#C2157A', '#FF8C69'];
     const colorIdx = (name.charCodeAt(0) || 0) % colors.length;
     return (
@@ -42,7 +42,8 @@ const Avatar = ({ name = '?', size = 40 }) => {
             width: size, height: size, borderRadius: '50%', flexShrink: 0,
             background: `linear-gradient(135deg, ${colors[colorIdx]}, ${colors[(colorIdx + 1) % colors.length]})`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontWeight: '700', fontSize: size * 0.38, color: '#fff'
+            fontWeight: '800', fontSize: size * 0.4, color: '#fff',
+            border: '2px solid #fff', boxShadow: '0 4px 10px rgba(0,0,0,0.1)'
         }}>
             {name.charAt(0).toUpperCase()}
         </div>
@@ -50,14 +51,17 @@ const Avatar = ({ name = '?', size = 40 }) => {
 };
 
 const Section = ({ title, children }) => (
-    <div style={{ marginBottom: '24px' }}>
-        <h3 style={{ fontSize: '0.7rem', fontWeight: '800', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-light)', marginBottom: '10px', padding: '0 4px' }}>{title}</h3>
+    <div style={{ marginBottom: '28px' }}>
+        <h3 style={{ fontSize: '0.75rem', fontWeight: '800', letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--text-light)', marginBottom: '12px', padding: '0 8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ width: '4px', height: '14px', background: '#E91E8C', borderRadius: '4px' }}></span>
+            {title}
+        </h3>
         {children}
     </div>
 );
 
 const Card = ({ children, style = {} }) => (
-    <div style={{ background: '#fff', borderRadius: '16px', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 2px 12px rgba(233,30,140,0.06)', ...style }}>
+    <div style={{ background: '#fff', borderRadius: '24px', border: '1px solid rgba(233,30,140,0.08)', boxShadow: '0 4px 20px rgba(233,30,140,0.06)', ...style }}>
         {children}
     </div>
 );
@@ -146,17 +150,34 @@ const FriendsScreen = ({ language, translations, highlightEmail = false }) => {
     };
 
     const handleAddFriend = async () => {
-        if (!friendEmail.trim() || !auth.currentUser) return;
+        const input = friendEmail.trim();
+        if (!input || !auth.currentUser) return;
         setIsLoading(true);
         try {
-            const snap = await getDocs(query(collection(db, 'users'), where('email', '==', friendEmail.trim().toLowerCase())));
-            if (snap.empty) { alert('Bu e-posta ile kayıtlı kullanıcı bulunamadı.'); return; }
+            let snap;
+            if (input.startsWith('@')) {
+                // Search by username
+                const username = input.substring(1).toLowerCase();
+                snap = await getDocs(query(collection(db, 'users'), where('username', '==', username)));
+            } else {
+                // Search by email
+                snap = await getDocs(query(collection(db, 'users'), where('email', '==', input.toLowerCase())));
+            }
+
+            if (snap.empty) {
+                alert(input.startsWith('@') ? 'Bu kullanıcı adına sahip birini bulamadık.' : 'Bu e-posta ile kayıtlı kullanıcı bulunamadı.');
+                return;
+            }
             const target = snap.docs[0];
             if (target.id === auth.currentUser.uid) { alert('Kendinize istek gönderemezsiniz.'); return; }
-            await sendFriendRequest(target.id, friendEmail.trim().toLowerCase());
+            await sendFriendRequest(target.id, target.data().email);
             setFriendEmail('');
-        } catch (e) { console.error(e); alert('Bir hata oluştu.'); }
-        finally { setIsLoading(false); }
+        } catch (e) {
+            console.error(e);
+            alert('Bir hata oluştu.');
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     const handleAddFriendByPhone = async () => {
@@ -233,12 +254,18 @@ const FriendsScreen = ({ language, translations, highlightEmail = false }) => {
 
     // ── Render ─────────────────────────────────────────────────────
     return (
-        <div style={{ background: 'var(--off-white)', height: '100%', display: 'flex', flexDirection: 'column' }}>
-
-            {/* Header */}
-            <header style={{ padding: '36px 20px 8px', background: 'rgba(255,245,251,0.9)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', borderBottom: '1px solid rgba(233,30,140,0.08)', flexShrink: 0 }}>
-                <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: '800', background: 'linear-gradient(90deg,#E91E8C,#9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-                    Arkadaşlar
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'center'
+            }}>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
+                    {translations[language]?.nav?.addFriend || "Arkadaşlar"}
                 </h1>
             </header>
 

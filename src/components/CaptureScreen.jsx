@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { LogOut, X, Plus, Camera } from 'lucide-react';
 import { db, auth } from '../firebase';
-import { collection, addDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, onSnapshot, doc, getDoc } from 'firebase/firestore';
 
 const CaptureScreen = ({ onNavigate, language, translations }) => {
     const t = translations[language]?.capture || {};
@@ -11,6 +11,8 @@ const CaptureScreen = ({ onNavigate, language, translations }) => {
     const [groups, setGroups] = useState([
         { id: 'all', name: 'Herkes', img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCH1giVI-StxPuaYnbMgcEzCVpk14du79QQWXGYvkqmORuu-uPXxoQoatNH9iHFuUi-B985zWopIcBz6AZxlk_hauPU93ANjEcIVFh0CE4KLCP0tkCl5K2sbHAWedi_O_4nSiV5XtK06cxiKvR2TA9wz7JyI1OW-VE7tk1MtxM5gE4hARukXxdlwcrTy_RyjXGrSFQCDC74A_OpmyL8mX0uaH4zb8fk94qHSGiPf9IHB0jHRDPdRb--r9qZvfYfdIlYYTO9gEtKNvE' }
     ]);
+    const [authorUsername, setAuthorUsername] = useState('');
+    const [authorPhotoURL, setAuthorPhotoURL] = useState('');
     const fileInputRef = useRef(null);
 
     React.useEffect(() => {
@@ -27,6 +29,21 @@ const CaptureScreen = ({ onNavigate, language, translations }) => {
                 ...fetchedGroups
             ]);
         });
+
+        const fetchUserData = async () => {
+            const userDoc = await getDoc(doc(db, 'users', auth.currentUser.uid));
+            if (userDoc.exists()) {
+                const data = userDoc.data();
+                if (data.username) setAuthorUsername(data.username);
+                else setAuthorUsername(auth.currentUser.displayName || auth.currentUser.email.split('@')[0]);
+
+                if (data.photoURL) setAuthorPhotoURL(data.photoURL);
+            } else {
+                setAuthorUsername(auth.currentUser.displayName || auth.currentUser.email.split('@')[0]);
+            }
+        };
+        fetchUserData();
+
         return () => unsubscribe();
     }, []);
 
@@ -60,6 +77,9 @@ const CaptureScreen = ({ onNavigate, language, translations }) => {
             await addDoc(collection(db, 'looks'), {
                 authorId: auth.currentUser.uid,
                 authorEmail: auth.currentUser.email,
+                authorName: auth.currentUser.displayName || auth.currentUser.email.split('@')[0],
+                authorUsername: authorUsername,
+                authorPhotoURL: authorPhotoURL,
                 imageUrl: selectedImage || "https://lh3.googleusercontent.com/aida-public/AB6AXuBtwLLhtJ8kUcHey7w3cXmZmcdy1bdQGDIkIPReIJOGkJ17AExRo0FpExS1Jf5VbHakvLN2UcBNACbw16X5S5gM60M4jqP2QUL4l4841MvrCZdo4PNkcAdIxXnMdpdG4ORykxAydvpOb77QmmL3t-XP4f1yVSj3QFriwTDQ1kjtp4wGArCFc5JxSSFxB_JllBnuBQyqfUNfKhI8dSTXSRDoLr2Lu6oDBBDvbSOeq4MHwYzgNcB7-1MbqNygxifZi9rLn3zZTkZJBbM",
                 caption: caption || "Bu renk beni solgun mu gösterdi?",
                 groupRequested: groupName,
@@ -75,14 +95,24 @@ const CaptureScreen = ({ onNavigate, language, translations }) => {
     };
 
     return (
-        <div className="bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 min-h-screen relative flex h-auto w-full max-w-md mx-auto flex-col overflow-x-hidden shadow-2xl">
-            <header className="sticky top-0 z-50 bg-white/70 dark:bg-[#192111]/70 backdrop-blur-md border border-white/30 dark:border-primary/10 flex items-center p-4 justify-between min-h-[64px]">
+        <div style={{ background: 'var(--off-white)', minHeight: '100%', overflowX: 'hidden' }}>
+            <header style={{
+                position: 'sticky', top: 0, zIndex: 50,
+                background: 'rgba(255,245,251,0.85)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                borderBottom: '1px solid rgba(233,30,140,0.1)',
+                padding: '14px 20px',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+            }}>
                 <div style={{ width: 40 }} className="flex size-10 items-center justify-center">
                     <button className="flex items-center justify-center rounded-full text-slate-900 dark:text-slate-100 hover:bg-primary/10 transition-colors" onClick={() => onNavigate('voting')}>
-                        <X size={24} />
+                        <X size={24} color="#E91E8C" />
                     </button>
                 </div>
-                <h1 className="text-lg font-bold leading-tight tracking-tight flex-1 text-center capitalize">Görünümü paylaş</h1>
+                <h1 style={{ fontSize: '1.2rem', fontWeight: '800', background: 'linear-gradient(90deg, #E91E8C, #9B59B6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.5px', margin: 0, textAlign: 'center' }}>
+                    Görünümü paylaş
+                </h1>
                 <div style={{ width: 40 }} className="flex w-10"></div>
             </header>
 
